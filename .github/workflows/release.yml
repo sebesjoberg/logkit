@@ -1,5 +1,7 @@
 name: Release
 
+# Stages the version in package.json on npm, then tags it and creates the GitHub release.
+# A maintainer approves the staged version on npmjs.com; until then it cannot be installed.
 on:
   push:
     branches:
@@ -9,7 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Run the checks only; publish and tag nothing
+        description: Run the checks only; stage and tag nothing
+        type: boolean
+        default: false
+      already_staged:
+        description: The version is already staged on npm; only tag it and create the release
         type: boolean
         default: false
 
@@ -24,6 +30,7 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
+      name: ${{ steps.plan.outputs.name }}
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
       tag_exists: ${{ steps.plan.outputs.tag_exists }}
@@ -55,6 +62,7 @@ jobs:
           fi
 
           # npm view prints nothing for a version that does not exist and fails with E404 for a package that does not.
+          # A staged version that is not approved yet does not exist here either.
           if output="$(npm view "$name@$version" version 2>&1)"; then
             if [ -n "$output" ]; then published=true; else published=false; fi
           elif printf '%s' "$output" | grep --quiet E404; then
@@ -65,37 +73,37 @@ jobs:
           fi
 
           {
+            echo "name=$name"
             echo "version=$version"
             echo "tag=$tag"
             echo "tag_exists=$tag_exists"
             echo "release_exists=$release_exists"
             echo "published=$published"
           } >> "$GITHUB_OUTPUT"
-          echo "$name@$version: published=$published, tag $tag exists=$tag_exists, release exists=$release_exists" >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "$name@$version: on npm=$published, tag $tag exists=$tag_exists, release exists=$release_exists"
+            if [ "$published" = false ] && [ "$tag_exists" = true ]; then
+              echo
+              echo "**$name@$version is staged and waits for approval. It cannot be installed until a maintainer approves it.**"
+              echo "Sign in to [npmjs.com](https://www.npmjs.com/package/$name), open the Staged Packages tab and approve it,"
+              echo "or run \`npm stage list $name\` and \`npm stage approve <stage-id>\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   verify:
     needs: plan
-    if: >-
-      needs.plan.outputs.published == 'false' || needs.plan.outputs.tag_exists == 'false'
-      || needs.plan.outputs.release_exists == 'false'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - run: npm pack --dry-run
+    if: inputs.dry_run || needs.plan.outputs.tag_exists == 'false' || needs.plan.outputs.release_exists == 'false'
+    uses: ./.github/workflows/checks.yml
 
-  publish:
+  # Stays in this file: the npm trusted publisher is bound to the workflow file name release.yml.
+  stage:
     needs: [plan, verify]
+    # The tag is created only after staging succeeded, so an existing tag means the version is staged already.
     # A run started by hand from another branch only runs the checks.
-    if: needs.plan.outputs.published == 'false' && !inputs.dry_run && github.ref == 'refs/heads/main'
+    if: >-
+      !inputs.dry_run && !inputs.already_staged && github.ref == 'refs/heads/main'
+      && needs.plan.outputs.published == 'false' && needs.plan.outputs.tag_exists == 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -106,18 +114,56 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1 or later.
-      - run: npm install --global npm@^11.5.1
+      - name: Require npm 11.15 or later
+        run: |
+          # npm stage needs npm 11.15.0; trusted publishing needs Node 22.14.
+          if ! printf '%s\n' 11.15.0 "$(npm --version)" | sort --version-sort --check=quiet; then
+            npm install --global npm@^11.15.0
+          fi
+          npm --version
       - run: npm ci
-      - run: npm publish --access public
+      - name: Stage the version on npm
+        env:
+          NAME: ${{ needs.plan.outputs.name }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          # The trusted publisher may only stage. Provenance is added automatically for a public repository.
+          if output="$(npm stage publish --access public 2>&1)"; then
+            printf '%s\n' "$output"
+            result="Staged $NAME@$VERSION on npm."
+          # Only an interactive login can list staged versions, so a version staged by an earlier run that did not
+          # get as far as the tag is recognised by the registry's refusal. The wording is not documented; when it
+          # does not match, run Release by hand with already_staged.
+          elif printf '%s' "$output" | grep --quiet --ignore-case --extended-regexp \
+            'E409|(already|previously) (been )?staged|already exists|cannot (stage|publish) over'; then
+            printf '%s\n' "$output"
+            result="$NAME@$VERSION was staged by an earlier run."
+          else
+            printf '%s\n' "$output" >&2
+            exit 1
+          fi
+
+          {
+            echo "### $result"
+            echo
+            echo "**It cannot be installed until a maintainer approves it.**"
+            echo "Sign in to [npmjs.com](https://www.npmjs.com/package/$NAME), open the Staged Packages tab, review the"
+            echo "version and approve it with two-factor authentication,"
+            echo "or run \`npm stage list $NAME\` and \`npm stage approve <stage-id>\`."
+            echo
+            echo '```'
+            printf '%s\n' "$output" | grep --ignore-case 'staged' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   tag:
-    needs: [plan, verify, publish]
-    # Runs when publish was skipped because the version is already on npm, so a half-finished release completes.
+    needs: [plan, verify, stage]
+    # Runs when stage was skipped because the version is already staged or on npm, so a half-finished release
+    # completes.
     if: >-
       always() && !inputs.dry_run && github.ref == 'refs/heads/main'
       && needs.verify.result == 'success'
-      && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+      && (needs.stage.result == 'success' || needs.stage.result == 'skipped')
       && (needs.plan.outputs.tag_exists == 'false' || needs.plan.outputs.release_exists == 'false')
     runs-on: ubuntu-latest
     permissions:
