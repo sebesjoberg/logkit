@@ -72,8 +72,8 @@ Two things take that protection away, measured on Next.js 16.5.2 with an earlier
 ## What this does not do
 
 - Authenticate. `readSession` is yours, and so is the CSRF protection the rest of your API has. If that is a
-  token in a header, build the browser's sinks yourself with `getHttpSink({ url, headers })` and
-  `getHttpSpanSink({ url, headers })` instead of `getAppSinks`.
+  token in a header, build the browser's sinks yourself with `getHttpSinks({ url, headers })` instead of
+  `getAppSinks`.
 - Rate-limit. Do it in `identify` and return `new Response(null, { status: 429 })`: the sink retries that.
 - Retry. A batch the collector does not take is lost, and `onError` is called.
 

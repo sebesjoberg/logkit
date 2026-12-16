@@ -31,6 +31,8 @@ export { getHttpSink } from "./http-sink.js";
 export type { HttpSinkOptions } from "./http-sink.js";
 export { getHttpSpanSink } from "./span-sink.js";
 export type { HttpSpanSinkOptions } from "./span-sink.js";
+export { getHttpSinks } from "./http-sinks.js";
+export type { CombinedSinks } from "./http-sinks.js";
 export { createBatchingSink } from "./sink.js";
 export type { BatchingSink, BatchingSinkConfig } from "./sink.js";
 export type { BatchOptions, SendOutcome } from "./batcher.js";

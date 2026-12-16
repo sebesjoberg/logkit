@@ -3,10 +3,9 @@ import type { OtlpAttributeValue } from "./otlp-mapping.js";
 import type { BatchOptions } from "./batcher.js";
 import { resolveContext, toWireRecord, toWireSpan } from "./serialize.js";
 import type { SerializeLimits } from "./serialize.js";
-import { getHttpSink } from "./http-sink.js";
+import { getHttpSinks } from "./http-sinks.js";
 import { createBatchingSink } from "./sink.js";
 import type { BatchingSink } from "./sink.js";
-import { getHttpSpanSink } from "./span-sink.js";
 import { createFetchTransport, withFetchableUrl } from "./transport.js";
 import type { TransportOptions } from "./transport.js";
 import type { SpanRecord, WireRecord } from "./types.js";
@@ -119,6 +118,11 @@ export interface AppSinks {
     spans: BatchingSink<SpanRecord>;
     /** Sends what both sinks hold and resolves when it is delivered or discarded. Never rejects. */
     flush(): Promise<void>;
+    /**
+     * Disposes both sinks, which sends what they still hold once, without retries. To wait for delivery,
+     * `await flush()` first.
+     */
+    dispose(): void;
 }
 
 function discard(): void {}
@@ -128,34 +132,32 @@ async function nothingToFlush(): Promise<void> {}
 /**
  * The sinks of an application whose modules run in the browser and on its own server, for one `log.ts` that
  * both sides import. In a browser they post to the application's relay route, which stamps who the user is and
- * forwards to the collector. On a server they send OTLP straight to the collector.
+ * forwards to the collector; records and spans share one batch there, as with `getHttpSinks`. On a server they
+ * send OTLP straight to the collector, records and spans each in their own batch.
  */
 export function getAppSinks(options: AppSinksOptions): AppSinks {
-    let logs: BatchingSink;
-    let spans: BatchingSink<SpanRecord>;
     // Only a page has a document. Deno started with --location has a location on a server.
-    if (typeof document === "undefined") {
-        const configured = options.otlpEndpoint();
-        const endpoint = configured === undefined ? undefined : withoutTrailingSlashes(configured);
-        const settings = { resource: { "service.name": options.serviceName }, headers: options.otlpHeaders };
-        logs =
-            endpoint === undefined
-                ? Object.assign(discard, { flush: nothingToFlush, dispose: discard })
-                : getOtlpHttpSink({ ...settings, url: `${endpoint}/v1/logs` });
-        spans =
-            endpoint === undefined
-                ? Object.assign(discard, { flush: nothingToFlush, dispose: discard })
-                : getOtlpHttpSpanSink({ ...settings, url: `${endpoint}/v1/traces` });
-    } else {
-        const url = options.relayUrl ?? "/api/logkit";
-        logs = getHttpSink({ url });
-        spans = getHttpSpanSink({ url });
-    }
+    if (typeof document !== "undefined") return getHttpSinks({ url: options.relayUrl ?? "/api/logkit" });
+    const configured = options.otlpEndpoint();
+    const endpoint = configured === undefined ? undefined : withoutTrailingSlashes(configured);
+    const settings = { resource: { "service.name": options.serviceName }, headers: options.otlpHeaders };
+    const logs: BatchingSink =
+        endpoint === undefined
+            ? Object.assign(discard, { flush: nothingToFlush, dispose: discard })
+            : getOtlpHttpSink({ ...settings, url: `${endpoint}/v1/logs` });
+    const spans: BatchingSink<SpanRecord> =
+        endpoint === undefined
+            ? Object.assign(discard, { flush: nothingToFlush, dispose: discard })
+            : getOtlpHttpSpanSink({ ...settings, url: `${endpoint}/v1/traces` });
     return {
         logs,
         spans,
         flush: async () => {
             await Promise.all([logs.flush(), spans.flush()]);
+        },
+        dispose: () => {
+            logs.dispose();
+            spans.dispose();
         },
     };
 }

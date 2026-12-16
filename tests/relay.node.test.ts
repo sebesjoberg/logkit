@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { getHttpSinks } from "../src/index.js";
 import { createRelayHandler } from "../src/server.js";
 import type { RelayHandlerOptions } from "../src/server.js";
-import { fetchReturning, sentBodies, spanRecord, streamedPost } from "./helpers.js";
+import { fetchReturning, logRecord, sentBodies, spanRecord, streamedPost } from "./helpers.js";
 
 const record = {
     timestamp: 1_700_000_000_000,
@@ -433,6 +434,35 @@ describe("relay handler", () => {
         expect(await invalid.json()).toEqual({ code: "invalid_batch", message: "spans is not an array" });
         expect(onLogs).not.toHaveBeenCalled();
         expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("delivers both kinds that getHttpSinks posted in one body, and the dropped count with the records", async () => {
+        const onLogs = vi.fn<NonNullable<RelayHandlerOptions["onLogs"]>>();
+        const { relay, fetch, deliveries } = forwarding({ onLogs });
+        const requests: Request[] = [];
+        const sinks = getHttpSinks({
+            url: "https://app.example/api/logkit",
+            maxQueueSize: 2,
+            fetch: async (input, init) => {
+                const request = new Request(input, init);
+                requests.push(request.clone());
+                return relay(request);
+            },
+        });
+        const span = spanRecord({ startTime: Date.now() - 50, endTime: Date.now() });
+
+        sinks.logs(logRecord({ message: "lost" }));
+        sinks.logs(logRecord());
+        sinks.spans(span);
+        await sinks.flush();
+        sinks.dispose();
+        await Promise.all(deliveries);
+
+        expect(requests).toHaveLength(1);
+        expect(onLogs).toHaveBeenCalledTimes(1);
+        expect(onLogs.mock.calls[0]?.[0]).toMatchObject({ dropped: 1, records: [{ message: "Order 42 is late" }] });
+        expect(fetch.mock.calls.map(([url]) => url)).toEqual(["http://collector:4318/v1/traces"]);
+        expect(JSON.stringify(sentBodies(fetch)[0])).toContain(span.spanId);
     });
 
     it("uses a callback for its kind and the collector for the other", async () => {

@@ -4,6 +4,7 @@
 | -------------------------- | -------------------------- | ------------------------------------------------------------ |
 | `getConsoleSink()`         | `@sebesjoberg/logkit`      | Writes to `console.debug`, `info`, `warn` or `error`.        |
 | `getHttpSink(options)`     | `@sebesjoberg/logkit`      | Posts batches as JSON to your own backend.                   |
+| `getHttpSinks(options)`    | `@sebesjoberg/logkit`      | A log sink and a span sink that post one batch together.     |
 | `getOtlpHttpSink(options)` | `@sebesjoberg/logkit/otlp` | Posts batches as OTLP/HTTP JSON to a collector.              |
 | `getMemorySink(options?)`  | `@sebesjoberg/logkit`      | Keeps the latest records, for tests and for an in-page view. |
 | `sampled(sink, options)`   | `@sebesjoberg/logkit`      | Wraps a sink and passes on a share of its records.           |
@@ -88,6 +89,31 @@ const sink = getHttpSink({
   to the sink afterwards are discarded. To wait for delivery, `await sink.flush()` first or dispose the logger.
 
 The body is described in [[Backend Endpoint]].
+
+### Records and spans in one batch
+
+`getHttpSinks(options)` returns a log sink and a span sink that share one batch. Records and spans wait in one
+queue, leave on one timer, and go in one request to one URL. When the page is hidden, one beacon carries both.
+
+```ts
+import { createLogger, createTracedFetch, getHttpSinks } from "@sebesjoberg/logkit";
+
+export const sinks = getHttpSinks({ url: "/api/logkit" });
+
+export const logger = createLogger({ category: "app", sinks: [sinks.logs] });
+export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
+```
+
+- It takes the options of `getHttpSink`. `maxBatchSize` and `maxQueueSize` count records and spans together, so
+  a batch never holds more of either kind than `maxBatchSize`.
+- The body is `{ context, dropped, records, spans }`. An empty array is left out. `dropped` counts the records
+  and spans discarded since the previous batch, together.
+- `createRelayHandler` reads this body. An endpoint of your own must read both arrays; see [[Backend Endpoint]].
+- It returns `{ logs, spans, flush, dispose }`. `flush()` on the pair or on either sink sends the shared batch.
+- Disposing one sink stops what is written to it, and the other keeps working. The batch is sent and its timer
+  and page listeners released when both are disposed, or with the pair's `dispose()`. So disposing the logger
+  does not lose the spans that come after it. Before the application stops, call `await sinks.flush()` and then
+  `sinks.dispose()`.
 
 ## OTLP
 
@@ -179,7 +205,7 @@ export const logger = createLogger({
 
 ## Types
 
-`ConsoleSinkOptions`, `SampledOptions`, `HttpSinkOptions`, `MemorySink`, `MemorySinkOptions`, `BatchingSink`, `BatchOptions`, `TransportOptions` and
+`ConsoleSinkOptions`, `SampledOptions`, `HttpSinkOptions`, `CombinedSinks`, `MemorySink`, `MemorySinkOptions`, `BatchingSink`, `BatchOptions`, `TransportOptions` and
 `SerializeLimits` are exported from `@sebesjoberg/logkit`. `OtlpHttpSinkOptions`, `OtlpMappingOptions`,
 `OtlpAttributeValue` and the request types (`OtlpLogsRequest`, `OtlpScopeLogs`, `OtlpLogRecord`, `OtlpKeyValue`,
 `OtlpAnyValue`) are exported from `@sebesjoberg/logkit/otlp`.
