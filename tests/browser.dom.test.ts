@@ -89,17 +89,27 @@ describe("page leave", () => {
         expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("X-CSRF-Token")).toBe("t");
     });
 
-    it("stops reacting to page events after dispose", () => {
+    it("sends what is queued with sendBeacon on dispose and stops reacting to page events", () => {
         const sendBeacon = vi.fn<Navigator["sendBeacon"]>(() => true);
         navigator.sendBeacon = sendBeacon;
-        const sink = createSink({ fetch: fetchReturning(204) });
+        const fetch = fetchReturning(204);
+        const sink = createSink({ fetch });
 
         sink(logRecord());
         sink.dispose();
-        window.dispatchEvent(new Event("pagehide"));
+        expect(sendBeacon).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(String(sendBeacon.mock.calls[0]?.[1]))).toMatchObject({
+            records: [{ message: "Order 42 is late" }],
+        });
 
-        expect(sendBeacon).not.toHaveBeenCalled();
+        sink(logRecord());
+        window.dispatchEvent(new Event("pagehide"));
+        setVisibility("hidden");
+
+        expect(sendBeacon).toHaveBeenCalledTimes(1);
+        expect(fetch).not.toHaveBeenCalled();
     });
+
     it("hands what is queued to send when the page is hidden and no page-hide delivery is given", () => {
         const send = vi.fn<(body: string) => Promise<SendOutcome>>(async () => "ok");
         const sink = createBatchingSink<string>({

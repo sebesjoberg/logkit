@@ -21,8 +21,10 @@ export type BatchingSink = Sink & {
     /** Sends everything queued and resolves once it is delivered or discarded. Never rejects. */
     flush(): Promise<void>;
     /**
-     * Stops timers and page listeners and discards what is still queued. Call `flush()` first to keep it; the
-     * root logger's `dispose()` does.
+     * Stops timers and page listeners. What is still queued, a batch waiting to be retried included, is sent
+     * once without waiting for the answer, the way it is when a page is hidden: nothing is retried and a failed
+     * request loses its records. To wait for delivery, with retries, `await flush()` first; the root logger's
+     * `dispose()` does. Records written after the call are discarded.
      */
     dispose(): void;
 };
@@ -68,6 +70,8 @@ export function createBatchingSink<T>(config: BatchingSinkConfig<T>): BatchingSi
 
     function dispose(): void {
         stopListening();
+        // Synchronous, as `FlushableSink.dispose` is, so the queue leaves the way it does when a page is hidden.
+        batcher.flushOnPageHide();
         batcher.dispose();
     }
 

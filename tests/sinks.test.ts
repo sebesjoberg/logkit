@@ -76,6 +76,76 @@ describe("custom batching sink", () => {
         expect(rejected.send).toHaveBeenCalledTimes(1);
     });
 
+    it("sends what is queued once when the sink itself is disposed, and discards what is written afterwards", async () => {
+        vi.useFakeTimers();
+        const { sink, bodies, send } = createSink(["ok", "retry"]);
+
+        sink(logRecord({ message: "one" }));
+        sink(logRecord({ message: "two" }));
+        sink(logRecord({ message: "three" }));
+        sink.dispose();
+        sink(logRecord({ message: "after dispose" }));
+        sink.dispose();
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(bodies.map((body) => JSON.parse(body))).toEqual([{ lines: ["warn: one", "warn: two"], dropped: 0 }]);
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(send).toHaveBeenLastCalledWith(JSON.stringify({ lines: ["warn: three"], dropped: 0 }));
+    });
+
+    it("hands a batch that is waiting to be retried to the page-hide delivery when the sink is disposed", async () => {
+        vi.useFakeTimers();
+        const handedOver: string[] = [];
+        const send = vi.fn<(body: string) => Promise<SendOutcome>>(async () => "retry");
+        const sink = createBatchingSink<string>({
+            retryBaseDelayMs: 1000,
+            map: (record) => record.message,
+            serialize: (lines) => lines.join(","),
+            send,
+            sendOnPageHide: (body) => handedOver.push(body),
+        });
+
+        sink(logRecord({ message: "failed once" }));
+        const flushed = sink.flush();
+        await vi.advanceTimersByTimeAsync(0);
+        sink(logRecord({ message: "queued" }));
+        sink.dispose();
+        await vi.advanceTimersByTimeAsync(60_000);
+        await flushed;
+
+        expect(handedOver).toEqual(["failed once", "queued"]);
+        expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not throw into the caller when the delivery on dispose throws", () => {
+        const sink = createBatchingSink<string>({
+            map: (record) => record.message,
+            serialize: (lines) => lines.join(","),
+            send: async () => "ok",
+            sendOnPageHide: () => {
+                throw new Error("refused");
+            },
+        });
+
+        sink(logRecord());
+
+        expect(() => sink.dispose()).not.toThrow();
+    });
+
+    it("has nothing left to send on dispose when the logger is disposed, which waits for the retries", async () => {
+        vi.useFakeTimers();
+        const { sink, bodies, send } = createSink(["retry"]);
+        const logger = createLogger({ sinks: [sink] });
+
+        logger.warn("kept");
+        const disposed = logger.dispose();
+        await vi.advanceTimersByTimeAsync(5000);
+        await disposed;
+
+        expect(bodies.map((body) => JSON.parse(body))).toEqual([{ lines: ["warn: kept"], dropped: 0 }]);
+        expect(send).toHaveBeenCalledTimes(2);
+    });
+
     it("skips a record that map throws on and keeps the others", async () => {
         const send = vi.fn<(body: string) => Promise<SendOutcome>>(async () => "ok");
         const sink = createBatchingSink<string>({

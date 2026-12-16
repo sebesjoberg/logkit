@@ -21,7 +21,10 @@ export type Sink = (record: LogRecord) => void;
 export type FlushableSink = Sink & {
     /** Delivers what the sink still holds. */
     flush?(): Promise<void>;
-    /** Releases timers and listeners. The root logger calls `flush` before it. */
+    /**
+     * Releases timers and listeners. Synchronous: the root logger awaits `flush` before it, so a sink that is
+     * disposed directly decides itself what happens to the records it still holds.
+     */
     dispose?(): void;
 };
 
