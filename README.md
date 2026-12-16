@@ -49,11 +49,13 @@ try {
 - Message templates with `{Name}` placeholders, levels, categories and child loggers, with methods named as on
   `console`.
 - Built-in sinks: console, batched JSON to your own backend, OTLP/HTTP to a collector, and memory for tests.
+- Console lines with the time, level and category, coloured by level in a terminal and in developer tools.
 - Your own sink is a function; `createBatchingSink` adds batching, a capped queue, retries and sending on page
   leave.
 - W3C trace context (`traceparent`) on `fetch`, with a warning logged when a request fails.
 - Helpers for the backend endpoint that validates the batches and forwards them as OTLP.
 - Lint rules for message templates, for ESLint and oxlint.
+- A `no-console` lint rule that moves `console` calls to the logger, with a fix where that is safe.
 
 ## Documentation
 
@@ -64,8 +66,12 @@ try {
 - [Backend endpoint](https://github.com/sebesjoberg/logkit/wiki/Backend-Endpoint)
 - [Browser and server](https://github.com/sebesjoberg/logkit/wiki/Browser-and-Server)
 - [Lint rules](https://github.com/sebesjoberg/logkit/wiki/Lint-Rules)
+- Recipes for the backend endpoint: [Express](https://github.com/sebesjoberg/logkit/wiki/Recipe-Express),
+  [Hono](https://github.com/sebesjoberg/logkit/wiki/Recipe-Hono) and
+  [ASP.NET Core](https://github.com/sebesjoberg/logkit/wiki/Recipe-ASP.NET-Core)
 
-A runnable demo with a relay and end-to-end tests is in [logkit-demo](https://github.com/sebesjoberg/logkit-demo).
+Try it: [logkit-demo](https://github.com/sebesjoberg/logkit-demo) is a runnable page with a relay and end-to-end
+tests.
 
 ## Development
 
