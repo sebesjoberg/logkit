@@ -82,7 +82,8 @@ jobs:
 
   publish:
     needs: [plan, verify]
-    if: needs.plan.outputs.published == 'false' && !inputs.dry_run
+    # A run started by hand from another branch only runs the checks.
+    if: needs.plan.outputs.published == 'false' && !inputs.dry_run && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -102,7 +103,7 @@ jobs:
     needs: [plan, verify, publish]
     # Runs when publish was skipped because the version is already on npm, so a half-finished release completes.
     if: >-
-      always() && !inputs.dry_run
+      always() && !inputs.dry_run && github.ref == 'refs/heads/main'
       && needs.verify.result == 'success'
       && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
       && needs.plan.outputs.tag_exists == 'false'

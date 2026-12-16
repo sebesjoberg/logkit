@@ -69,32 +69,38 @@ A runnable demo with a relay and end-to-end tests is in [logkit-demo](https://gi
 
 ## Development
 
-Requires Node 24 or later to work on the package; the published package runs on Node 20 or later. The code is
-compiled and type-checked with TypeScript 7.
-
-| Command             | What it does                                                                |
-| ------------------- | --------------------------------------------------------------------------- |
-| `npm run build`     | Compile to `dist`.                                                          |
-| `npm test`          | Build, then run the unit tests in a browser-like and a Node environment.    |
-| `npm run typecheck` | Build, then type-check the sources, the tests and two consumer setups.      |
-| `npm run lint`      | Build, then run oxlint (with the package's own rules) and the format check. |
-| `npm run lint:fix`  | Apply lint fixes and format.                                                |
+Working on the package requires Node 24 or later; the published package runs on Node 20 or later. Setup, commands
+and conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Releasing
 
-1. In the Actions tab, run **Prepare release** and pick `patch`, `minor` or `major`. It raises the version and
-   opens a pull request `Release vX.Y.Z` with the notes since the previous release.
+1. In the Actions tab, run **Prepare release** and pick `patch`, `minor` or `major`. It raises the version on a
+   branch `release/vX.Y.Z`, opens a pull request `Release vX.Y.Z` with the notes since the previous release, and
+   starts the `build` check on it.
 2. Review and merge the pull request.
-3. The **Release** workflow then publishes to npm with trusted publishing, tags `vX.Y.Z` and creates the GitHub
-   release. It can also be run by hand from the Actions tab, and a run that finds nothing to do does nothing.
-4. To prepare a release by hand instead, run `npm version <patch|minor|major> --no-git-tag-version` on a branch
-   and open the pull request yourself.
+3. The merge changes `package.json` on `main`, which starts the **Release** workflow. It reads the version from
+   `package.json`, runs the checks, publishes to npm with trusted publishing, tags the merged commit `vX.Y.Z` and
+   creates the GitHub release. A step that is already done is skipped, so a run that finds nothing to do does
+   nothing.
+4. Release can also be run by hand from the Actions tab. It publishes and tags only from `main`; with `dry_run`
+   it runs the checks only.
+
+To prepare a release without the first workflow, run `npm version <patch|minor|major> --no-git-tag-version` on a
+branch and open the pull request yourself.
 
 Versions follow semantic versioning. While the version is `0.x`, a breaking change raises the minor and
 everything else the patch. From 1.0, a breaking change raises the major, a feature the minor and a fix the patch.
 
-The first version is published by hand with `npm publish --access public`: a trusted publisher can only be set up
-for a package that already exists on npm. The next Release run then only adds the missing tag and release.
+Two settings are needed once:
+
+- In the repository's Actions settings, allow GitHub Actions to create pull requests. Prepare release opens its
+  pull request with the workflow token.
+- On npmjs.com, add a trusted publisher to the package: GitHub Actions, repository `sebesjoberg/logkit`, workflow
+  `release.yml`, no environment.
+
+A trusted publisher can only be added to a package that already exists on npm, so the first version is published
+by hand with `npm publish --access public`. The next Release run then only adds the missing tag and release.
+Until the first version is on npm, a Release run fails at its publish step.
 
 ## License
 

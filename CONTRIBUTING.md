@@ -13,14 +13,15 @@ cd logkit
 npm ci
 ```
 
-| Command             | What it does                                                     |
-| ------------------- | ---------------------------------------------------------------- |
-| `npm run lint`      | oxlint, including the package's own rules, and the format check. |
-| `npm run typecheck` | The sources, the tests and two consumer fixtures.                |
-| `npm test`          | The unit tests, in a browser-like environment and in Node.       |
-| `npm run build`     | Compile to `dist`.                                               |
+| Command             | What it does                                                                |
+| ------------------- | --------------------------------------------------------------------------- |
+| `npm run build`     | Compile to `dist`.                                                          |
+| `npm run lint`      | Build, then run oxlint (with the package's own rules) and the format check. |
+| `npm run lint:fix`  | Apply every automatic lint fix and format. Needs `dist`: build first.       |
+| `npm run typecheck` | Build, then type-check the sources, the tests and two consumer fixtures.    |
+| `npm test`          | Build, then run the unit tests in a browser-like environment and in Node.   |
 
-`npm run lint:fix` applies every automatic fix and formats.
+The `build` check runs `lint`, `typecheck`, `test`, `build` and `npm pack --dry-run`.
 
 ## Trying a change in the demo
 
@@ -47,7 +48,8 @@ npm run test:e2e
 
 ## Pull requests
 
-Open the pull request against `main`. The `build` check must pass. Say what changed and how you tested it.
+Open the pull request against `main`. It is merged when the `build` check passes and one review approves it. Say
+what changed and how you tested it.
 
 Releases are described in the [README](README.md#releasing).
 
