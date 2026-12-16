@@ -51,7 +51,8 @@ export const POST = createRelayHandler({
 ```
 
 `readSession` is yours: look the session up from the cookie or with your auth library, and return `undefined`
-for a caller you do not know. That is all the setup. Now log anywhere:
+for a caller you do not know. `session && { ... }` is then not an object, and the relay answers 401: only a
+plain object of attributes lets a request in. That is all the setup. Now log anywhere:
 
 ```tsx
 "use client";
@@ -92,6 +93,8 @@ When `otlpEndpoint` returns `undefined`, the server sends nothing, which suits d
 - A client component is also rendered on the server. What it logs during that render goes the server's way; what
   it logs in the browser goes through the relay. You do not have to think about which.
 - The two service names differ on purpose, so a trace shows the browser and the server as two services.
+- Only a page counts as a browser. In a web worker `getAppSinks` takes the server's way, so build the sinks
+  yourself there.
 - The browser bundle carries both paths. The whole `otlp` entry is about 4 kB gzipped.
 
 | `getAppSinks` option | Default         | Meaning                                                               |

@@ -36,6 +36,10 @@ app.listen(Number(process.env.PORT ?? 3000));
 the headers of the Express request, not the Express object, so look the session up from the cookie or the token
 there.
 
+Mount the relay before `express.json()` and other body parsers. Behind `express.json()`, a JSON batch was
+answered 500 at once, with the reason in the answer and on the console, because the parser had already read the
+body; a `text/plain` beacon, which that parser leaves alone, still got its 204.
+
 | Request                                              | Answer                                  |
 | ---------------------------------------------------- | --------------------------------------- |
 | A valid batch, as `application/json` or `text/plain` | 204                                     |

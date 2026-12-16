@@ -58,7 +58,9 @@ export const relay = createRelayHandler({
 });
 ```
 
-`readSession` is your own. Mounting `relay` is one line; see the recipes for
+`readSession` is your own. `identify` must return a plain object of attributes to let a request in: anything else
+that is not a `Response` refuses it with 401, which is what `session && { ... }` does for a caller without a
+session. An open endpoint says so with `identify: () => ({})`. Mounting `relay` is one line; see the recipes for
 [[Next.js|Recipe Next.js]], [[TanStack Start|Recipe TanStack Start]], [[Hono|Recipe Hono]],
 [[Express|Recipe Express]] and [[Fastify|Recipe Fastify]].
 
@@ -67,7 +69,7 @@ export const relay = createRelayHandler({
 | A valid batch, as `application/json` or `text/plain`   | 204                                              |
 | Not `POST`                                             | 405                                              |
 | Another content type, or none                          | 415                                              |
-| `identify` returns `undefined`                         | 401, before the body is read                     |
+| `identify` returns nothing, `null` or `false`          | 401, before the body is read                     |
 | `identify` returns a `Response`                        | that response, such as a 429 from a rate limiter |
 | A body over `maxBodyBytes`, with or without its length | 413, while the upload is still arriving          |
 | Not JSON, not a batch, or too many records             | 400 with `{ code, message }`                     |
@@ -149,9 +151,11 @@ A span batch sent to this handler is answered 400, because it has no `onSpans` a
 `otlpEndpoint` and one callback, the callback takes its kind and the collector the other.
 
 **In Node's own `http`, Express and Fastify,** wrap the handler with `toNodeHandler` from
-`@sebesjoberg/logkit/node`. It passes the body on as an unread stream, so mount it before any body parser. After
-a 413 it discards what still arrives of the upload, and the connection stays open until the client stops or
-Node's request timeout ends it.
+`@sebesjoberg/logkit/node`. It passes the body on as an unread stream, so mount it before any body parser: behind
+one, a request whose body has already been read is answered 500 at once, with the reason in the answer and on the
+console. It reads the body only as fast as the handler does. After a request it refused, it takes at most 64 KiB
+more off the wire and closes the connection a second later if the upload is still going. It answers 400 or 405
+to a request it cannot represent, and never leaves one unanswered.
 
 ## The building blocks
 

@@ -277,6 +277,7 @@ function parsedSpans(body: unknown, limits?: SpanParseLimits): WireSpanBatch {
 }
 
 const hour = 3_600_000;
+const now = Date.now();
 
 describe("parseSpanBatch", () => {
     it("accepts a batch as JSON text or as parsed JSON", () => {
@@ -347,7 +348,7 @@ describe("parseSpanBatch", () => {
         ["a start time as a numeric string", validSpan({ startTime: String(Date.now()) })],
         ["a missing end time", validSpan({ endTime: undefined })],
         ["a null end time", validSpan({ endTime: null })],
-        ["an end time before the start time", validSpan({ startTime: Date.now(), endTime: Date.now() - 1 })],
+        ["an end time before the start time", validSpan({ startTime: now, endTime: now - 1 })],
         ["a span longer than allowed", validSpan({ startTime: Date.now() - 2 * hour, endTime: Date.now() })],
         ["a start time long ago", validSpan({ startTime: 1000, endTime: 1100 })],
         ["a negative start time", validSpan({ startTime: -5, endTime: -1 })],
@@ -375,7 +376,6 @@ describe("parseSpanBatch", () => {
     });
 
     it("applies its own bounds for duration and distance from the server's clock", () => {
-        const now = Date.now();
         const long = validSpan({ startTime: now - 2 * hour, endTime: now });
         const old = validSpan({ startTime: now - 3 * hour, endTime: now - 3 * hour + 5 });
 

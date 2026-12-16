@@ -1,7 +1,9 @@
 import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { connect } from "node:net";
 import { createLogContext, toNodeHandler, traceProperties } from "../src/node.js";
 import { createRelayHandler } from "../src/server.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { captureLogger, streamedPost } from "./helpers.js";
 
 const traceId = "0af7651916cd43dd8448eb211c80319c";
@@ -65,6 +67,39 @@ async function serve(handler: (request: Request) => Promise<Response>): Promise<
     return { url: `http://127.0.0.1:${address.port}/api/logkit?x=1`, close: () => server.close() };
 }
 
+async function listen(
+    listener: (request: IncomingMessage, response: ServerResponse) => unknown,
+): Promise<{ port: number; close: () => void }> {
+    const server = createServer((request, response) => void listener(request, response));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("server has no port");
+    return { port: address.port, close: () => server.closeAllConnections() ?? server.close() };
+}
+
+// Writes `head` and then `repeated` for as long as the server takes it, and collects what comes back.
+function raw(port: number, head: string, repeated?: string): Promise<{ text: string; closedByServer: boolean }> {
+    return new Promise((resolve) => {
+        const socket = connect(port, "127.0.0.1");
+        let text = "";
+        let timer: ReturnType<typeof setInterval> | undefined;
+        const giveUp = setTimeout(() => {
+            clearInterval(timer);
+            socket.destroy();
+            resolve({ text, closedByServer: false });
+        }, 4000);
+        socket.on("data", (chunk) => (text += String(chunk)));
+        socket.on("error", () => {});
+        socket.on("close", () => {
+            clearInterval(timer);
+            clearTimeout(giveUp);
+            resolve({ text, closedByServer: true });
+        });
+        socket.write(head);
+        if (repeated !== undefined) timer = setInterval(() => socket.write(repeated), 5);
+    });
+}
+
 describe("toNodeHandler", () => {
     it("passes method, URL, headers and the streamed body to a web handler and writes its response", async () => {
         const seen: string[] = [];
@@ -110,5 +145,69 @@ describe("toNodeHandler", () => {
         close();
 
         expect(response.status).toBe(500);
+    });
+
+    it("answers 400 to a Host it cannot parse and 405 to a method a Request cannot have, and keeps serving", async () => {
+        const { port, close } = await listen(toNodeHandler(async () => new Response("ok")));
+
+        const badHost = await raw(port, "POST /api/logkit HTTP/1.1\r\nHost: ]\r\nContent-Length: 0\r\n\r\n");
+        const trace = await raw(port, "TRACE /api/logkit HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+        const doubleSlash = await raw(port, "GET // HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+        close();
+
+        expect(badHost.text).toMatch(/^HTTP\/1\.1 400 /);
+        expect(trace.text).toMatch(/^HTTP\/1\.1 405 /);
+        expect(doubleSlash.text).toMatch(/^HTTP\/1\.1 200 /);
+    });
+
+    it("does not read an upload the handler refused, and closes the connection when it goes on", async () => {
+        let accepted = 0;
+        const adapted = toNodeHandler(async () => new Response(null, { status: 401 }));
+        const { port, close } = await listen((request, response) => {
+            request.on("data", (chunk: Buffer) => (accepted += chunk.byteLength));
+            return adapted(request, response);
+        });
+
+        const result = await raw(
+            port,
+            "POST /api/logkit HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n",
+            "10000\r\n" + "x".repeat(65_536) + "\r\n",
+        );
+        close();
+
+        expect(result.text).toMatch(/^HTTP\/1\.1 401 /);
+        expect(result.closedByServer).toBe(true);
+        expect(accepted).toBeLessThan(1_000_000);
+    });
+
+    it("serves two requests on one connection when the bodies are read or small", async () => {
+        const relay = createRelayHandler({
+            identify: (request) => request.headers.has("x-ok") && {},
+            onLogs: () => {},
+        });
+        const { port, close } = await listen(toNodeHandler(relay));
+        const body = JSON.stringify({ records: [] });
+        const head = `POST /api/logkit HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n`;
+
+        const result = await raw(port, `${head}\r\n${body}${head}X-Ok: 1\r\nConnection: close\r\n\r\n${body}`);
+        close();
+
+        expect(result.text.match(/HTTP\/1\.1 (\d+)/g)).toEqual(["HTTP/1.1 401", "HTTP/1.1 204"]);
+    });
+
+    it("answers 500 at once, with the reason, when a body parser has already read the body", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const adapted = toNodeHandler(async (request) => new Response(await request.text()));
+        const { port, close } = await listen((request, response) => {
+            request.on("end", () => void adapted(request, response));
+            request.resume();
+        });
+
+        const response = await fetch(`http://127.0.0.1:${port}/api/logkit`, { method: "POST", body: "{}" });
+        close();
+
+        expect(response.status).toBe(500);
+        expect(await response.text()).toContain("Mount it before any body parser");
+        expect(error).toHaveBeenCalledTimes(1);
     });
 });

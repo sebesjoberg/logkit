@@ -431,9 +431,10 @@ export interface RelayBatchInfo {
 export interface RelayCommonOptions {
     /**
      * Authenticates the request and returns the attributes the server vouches for, such as the tenant and the
-     * user. It runs before the body is read, and nothing in the body can replace what it returns. Return a
-     * `Response` to refuse the request with it, or `undefined` to refuse it with 401. Return `{}` for an
-     * endpoint that is open to everyone.
+     * user, as a plain object. It runs before the body is read, and nothing in the body can replace what it
+     * returns. Return a `Response` to refuse the request with it. Anything else (`undefined`, `null`, `false`)
+     * refuses it with 401, so `session && { ... }` refuses a caller without a session. Return `{}` for an endpoint
+     * that is open to everyone.
      */
     identify: (request: Request) => RelayIdentity | Promise<RelayIdentity>;
     /** Limits for validating a batch of each kind. */
@@ -529,16 +530,17 @@ export function createRelayHandler(options: RelayHandlerOptions): RelayHandler {
         }
         if (batch.dropped > 0 || result.rejected > 0) {
             // The counts would otherwise be lost on the way: they travel as one record of the relay's own.
-            const properties = { dropped: batch.dropped, rejected: result.rejected, kind };
             const notice: WireRecord = {
                 timestamp: Date.now(),
                 level: "warn",
                 category: ["logkit", "relay"],
                 template: "Browser dropped {dropped} {kind} and the relay rejected {rejected}",
                 message: `Browser dropped ${batch.dropped} ${kind} and the relay rejected ${result.rejected}`,
-                properties,
+                properties: {},
             };
-            sends.push(["v1/logs", toOtlpLogs([notice], options.resource, { attributes })]);
+            // Set last, so an attribute of the same name from `identify` does not replace the relay's own.
+            const counts = { ...attributes, dropped: batch.dropped, rejected: result.rejected, kind };
+            sends.push(["v1/logs", toOtlpLogs([notice], options.resource, { attributes: counts })]);
         }
         return {
             ok: true,

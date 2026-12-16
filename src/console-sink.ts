@@ -138,3 +138,8 @@ export function reportSpanSinkErrorToConsole(error: unknown): void {
     if (typeof console === "undefined") return;
     console.error("logkit: a span sink threw. Later failures of this sink are not reported.", error);
 }
+
+/** How `toNodeHandler` says why it answered 500 to a request it could not pass on. */
+export function reportAdapterErrorToConsole(message: string): void {
+    if (typeof console !== "undefined") console.error(message);
+}

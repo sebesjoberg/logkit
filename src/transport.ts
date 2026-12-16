@@ -56,7 +56,8 @@ export function createFetchTransport(config: FetchTransportConfig): Transport {
 }
 
 function canBeFetched(options: TransportOptions): boolean {
-    // A page or a worker resolves a relative URL against its own, and a caller's own fetch may do the same.
+    // Whatever has a location resolves a relative URL against it: a page, a worker, and Deno started with
+    // --location. A caller's own fetch may resolve it as well.
     return options.fetch !== undefined || typeof location !== "undefined" || URL.canParse(options.url);
 }
 

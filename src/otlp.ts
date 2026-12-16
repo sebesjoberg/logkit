@@ -133,8 +133,8 @@ async function nothingToFlush(): Promise<void> {}
 export function getAppSinks(options: AppSinksOptions): AppSinks {
     let logs: BatchingSink;
     let spans: BatchingSink<SpanRecord>;
-    // A page and a worker have a location, and a server has none.
-    if (typeof location === "undefined") {
+    // Only a page has a document. Deno started with --location has a location on a server.
+    if (typeof document === "undefined") {
         const endpoint = options.otlpEndpoint()?.replace(/\/+$/, "");
         const settings = { resource: { "service.name": options.serviceName }, headers: options.otlpHeaders };
         logs =

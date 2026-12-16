@@ -1,10 +1,11 @@
 import type { OtlpAttributeValue } from "./otlp-mapping.js";
 
 /**
- * What `identify` answers: the attributes the server stamps on everything in the batch, a `Response` to refuse
- * the request with (a 429 from a rate limiter, for example), or `undefined` to refuse it with 401.
+ * What `identify` answers: a plain object of the attributes the server stamps on everything in the batch, or a
+ * `Response` to refuse the request with (a 429 from a rate limiter, for example). Anything else refuses it with
+ * 401, so that `session && { ... }` refuses a caller without a session.
  */
-export type RelayIdentity = Record<string, OtlpAttributeValue> | Response | undefined;
+export type RelayIdentity = Record<string, OtlpAttributeValue> | Response | null | undefined | false;
 
 /**
  * A web-standard request handler. The optional second argument is where a platform's per-request `waitUntil`
@@ -33,6 +34,13 @@ const acceptedTypes = new Set(["application/json", "text/plain"]);
 
 function status(code: number, headers?: Record<string, string>): Response {
     return new Response(null, { status: code, headers });
+}
+
+// Only an object literal counts: a class instance, such as a Response from another realm, is not attributes.
+function isAttributes(value: unknown): value is Record<string, OtlpAttributeValue> {
+    if (typeof value !== "object" || value === null) return false;
+    const prototype: unknown = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
 }
 
 function platformWaitUntil(context: unknown): ((delivery: Promise<void>) => void) | undefined {
@@ -107,8 +115,8 @@ export function createRelay(
             report(error, request);
             return status(500);
         }
-        if (identity === undefined) return status(401);
         if (identity instanceof Response) return identity;
+        if (!isAttributes(identity)) return status(401);
 
         let body: string | undefined;
         try {
@@ -125,7 +133,11 @@ export function createRelay(
         const settled = Promise.resolve()
             .then(planned.deliver)
             .catch((error: unknown) => report(error, request));
-        (platformWaitUntil(context) ?? settings.waitUntil)?.(settled);
+        try {
+            (platformWaitUntil(context) ?? settings.waitUntil)?.(settled);
+        } catch (error) {
+            report(error, request);
+        }
         return status(204);
     };
 }

@@ -140,6 +140,53 @@ describe("relay handler", () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 
+    it.each([
+        [null],
+        [false],
+        [0],
+        [""],
+        ["user"],
+        [["tenant"]],
+        [new Date(0)],
+        [Object.create({ status: 200, headers: {} })],
+    ])("answers 401 and forwards nothing when identify returns %j instead of attributes", async (identity) => {
+        const { relay, fetch, deliveries } = forwarding({ identify: () => Reflect.get({ identity }, "identity") });
+
+        const response = await relay(post(JSON.stringify(logBatch)));
+        await Promise.all(deliveries);
+
+        expect(response.status).toBe(401);
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("answers 204 and reports when waitUntil throws", async () => {
+        const failure = new Error("outside a request scope");
+        const { relay, fetch, errors } = forwarding({
+            waitUntil: () => {
+                throw failure;
+            },
+        });
+
+        const response = await relay(post(JSON.stringify(logBatch)));
+        await new Promise((resolve) => setTimeout(resolve, 5));
+
+        expect(response.status).toBe(204);
+        expect(errors).toEqual([failure]);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps its own counts when identify returns attributes of the same names", async () => {
+        const { relay, fetch, deliveries } = forwarding({ identify: () => ({ dropped: 99, kind: "forged" }) });
+
+        await relay(post(JSON.stringify({ dropped: 3, records: [] })));
+        await Promise.all(deliveries);
+
+        const notice = JSON.stringify(sentBodies(fetch)[0]);
+        expect(notice).toContain('{"key":"dropped","value":{"intValue":"3"}}');
+        expect(notice).toContain('{"key":"kind","value":{"stringValue":"logs"}}');
+        expect(notice).not.toContain("forged");
+    });
+
     it("answers with the response identify returns", async () => {
         const { relay } = forwarding({ identify: () => new Response(null, { status: 429 }) });
 

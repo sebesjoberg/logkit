@@ -40,7 +40,9 @@ await app.listen({ port: Number(process.env.PORT ?? 3000) });
 ```
 
 Fastify reads and parses a body before the route runs. The plugin turns that off for this one route, and
-`reply.hijack()` lets the relay write the answer itself, so the relay's own cap and checks apply.
+`reply.hijack()` lets the relay write the answer itself, so the relay's own cap and checks apply. Without the
+plugin, Fastify's parser reads the body first and every batch was answered 500 at once, with the reason in the
+answer and on the console.
 
 | Request                                              | Answer                                  |
 | ---------------------------------------------------- | --------------------------------------- |
