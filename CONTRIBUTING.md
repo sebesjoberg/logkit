@@ -77,6 +77,12 @@ npm install --no-save --no-package-lock ../logkit/sebesjoberg-logkit-<version>.t
 npm run test:e2e
 ```
 
+## Documentation
+
+The [wiki](https://github.com/sebesjoberg/logkit/wiki) is published from the `wiki/` folder when a change to it
+reaches `main`. Change the pages there, in the same pull request as the code they describe. An edit made in the
+wiki itself is overwritten by the next publish. Links between pages use the wiki form, `[[Page Name]]`.
+
 ## What reviewers hold to
 
 - Strict TypeScript: no `any`, no type assertions to get past the compiler, no non-null `!`.
