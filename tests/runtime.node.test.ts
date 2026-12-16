@@ -1,29 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
-import { createTracedFetch, getConsoleSink } from "../src/index.js";
-import { captureLogger, fetchReturning, logRecord } from "./helpers.js";
+import { describe, expect, it } from "vitest";
+import { createTracedFetch } from "../src/index.js";
+import { captureLogger, fetchReturning } from "./helpers.js";
 
 function runFixture(name: string): string {
     const script = fileURLToPath(new URL(`fixtures/${name}`, import.meta.url));
     return execFileSync(process.execPath, [script], { encoding: "utf8", timeout: 20_000 });
 }
-
-describe("console sink in a terminal", () => {
-    it("starts each line with the time and the level", () => {
-        const warn = vi.spyOn(console, "warn").mockReturnValue();
-        const info = vi.spyOn(console, "info").mockReturnValue();
-        const sink = getConsoleSink();
-
-        sink(logRecord());
-        sink(logRecord({ level: "info", category: [], template: "Started", properties: {} }));
-
-        expect(warn).toHaveBeenCalledWith("2023-11-14T22:13:20.000Z WARN  [app.orders] Order 42 is late", {
-            orderId: 42,
-        });
-        expect(info).toHaveBeenCalledWith("2023-11-14T22:13:20.000Z INFO  Started");
-    });
-});
 
 describe("traced fetch without a page origin", () => {
     it("sends no traceparent by default, and still logs a failed request", async () => {

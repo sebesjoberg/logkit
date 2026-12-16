@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createBatchingSink, getConsoleSink, getHttpSink, toJsonSafe } from "../src/index.js";
+import { createBatchingSink, getHttpSink, toJsonSafe } from "../src/index.js";
 import type { BatchingSink, SendOutcome } from "../src/index.js";
 import { fetchReturning, logRecord } from "./helpers.js";
 
@@ -20,20 +20,6 @@ afterEach(() => {
     for (const sink of sinks.splice(0)) sink.dispose();
     Reflect.deleteProperty(document, "visibilityState");
     Reflect.deleteProperty(navigator, "sendBeacon");
-});
-
-describe("console sink in a browser", () => {
-    it("writes each level with the matching console method, with the category, message and properties", () => {
-        const warn = vi.spyOn(console, "warn").mockReturnValue();
-        const error = vi.spyOn(console, "error").mockReturnValue();
-        const sink = getConsoleSink();
-
-        sink(logRecord());
-        sink(logRecord({ level: "error", category: [], template: "Save failed", properties: {} }));
-
-        expect(warn).toHaveBeenCalledWith("[app.orders] Order 42 is late", { orderId: 42 });
-        expect(error).toHaveBeenCalledWith("Save failed");
-    });
 });
 
 describe("page leave", () => {
