@@ -122,7 +122,7 @@ afterwards, so it is passed to the collector as the OTLP the browser already bui
 
 When the application's own telemetry already goes to a collector, the browser can send its logs there too. The
 browser builds OTLP for both kinds and posts them to one URL. The route sends `resourceLogs` to the collector's
-`/v1/logs` and `resourceSpans` to its `/v1/traces`, and a body may hold both:
+`/v1/logs` and `resourceSpans` to its `/v1/traces`:
 
 ```csharp
 using System.Text;
@@ -138,7 +138,6 @@ var collector = app.Configuration["Otlp:Endpoint"] ?? "http://localhost:4318";
 var signals = new[] { (Key: "resourceLogs", Path: "v1/logs"), (Key: "resourceSpans", Path: "v1/traces") };
 
 // Logs and spans at one URL: what getOtlpHttpSink and getOtlpHttpSpanSink post, passed on to the collector.
-// A body may hold both, and each part goes to its own path.
 app.MapPost("/otlp", async (HttpContext http, IHttpClientFactory clients) =>
 {
     // Beacons sent when a page is left are text/plain, so the body is read as text whatever its type.
@@ -186,12 +185,12 @@ export const logger = createLogger({ category: "app", sinks: [getOtlpHttpSink({ 
 export const tracedFetch = createTracedFetch({ logger, spans });
 ```
 
-| Request                                                  | Answer                                  |
-| -------------------------------------------------------- | --------------------------------------- |
-| `resourceLogs`, `resourceSpans` or both, as JSON or text | 204                                     |
-| Not JSON, or neither of the two                          | 400                                     |
-| A part the collector refuses                             | the collector's status                  |
-| A body over 64 KiB                                       | 413, while the upload is still arriving |
+| Request                                            | Answer                                  |
+| -------------------------------------------------- | --------------------------------------- |
+| `resourceLogs` or `resourceSpans`, as JSON or text | 204                                     |
+| Not JSON, or neither of the two                    | 400                                     |
+| A part the collector refuses                       | the collector's status                  |
+| A body over 64 KiB                                 | 413, while the upload is still arriving |
 
 The collector gets `application/json` whatever the browser sent, so a beacon's `text/plain` body arrives too.
 Records and spans then reach the same backend, and a record that `tracedFetch` logs carries the trace id of its
