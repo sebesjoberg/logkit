@@ -1,4 +1,4 @@
-# logkit
+# logkit [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![npm version](https://img.shields.io/npm/v/@sebesjoberg/logkit.svg?style=flat)](https://www.npmjs.com/package/@sebesjoberg/logkit) [![Weekly downloads](https://img.shields.io/npm/dw/@sebesjoberg/logkit.svg)](https://www.npmjs.com/package/@sebesjoberg/logkit) [![Build and Test](https://github.com/sebesjoberg/logkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sebesjoberg/logkit/actions/workflows/ci.yml) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 Structured logging for TypeScript in the browser and on the server, with no dependencies.
 
