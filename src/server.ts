@@ -521,11 +521,30 @@ export function createRelayHandler(options: RelayHandlerOptions): RelayHandler {
         if (options.otlpEndpoint === undefined) return fail("invalid_batch", `${kind} are not accepted here`);
 
         const otlp: RelayOtlpOptions = { resource: options.resource, attributes };
+        const sends: [path: string, payload: unknown][] = [];
         if ("spans" in batch) {
-            if (batch.spans.length === 0) return { ok: true, deliver: () => {} };
-            return { ok: true, deliver: () => postOtlp(options, "v1/traces", batchToOtlpTraces(batch, otlp)) };
+            if (batch.spans.length > 0) sends.push(["v1/traces", batchToOtlpTraces(batch, otlp)]);
+        } else if (batch.records.length > 0) {
+            sends.push(["v1/logs", batchToOtlpLogs(batch, otlp)]);
         }
-        if (batch.records.length === 0) return { ok: true, deliver: () => {} };
-        return { ok: true, deliver: () => postOtlp(options, "v1/logs", batchToOtlpLogs(batch, otlp)) };
+        if (batch.dropped > 0 || result.rejected > 0) {
+            // The counts would otherwise be lost on the way: they travel as one record of the relay's own.
+            const properties = { dropped: batch.dropped, rejected: result.rejected, kind };
+            const notice: WireRecord = {
+                timestamp: Date.now(),
+                level: "warn",
+                category: ["logkit", "relay"],
+                template: "Browser dropped {dropped} {kind} and the relay rejected {rejected}",
+                message: `Browser dropped ${batch.dropped} ${kind} and the relay rejected ${result.rejected}`,
+                properties,
+            };
+            sends.push(["v1/logs", toOtlpLogs([notice], options.resource, { attributes })]);
+        }
+        return {
+            ok: true,
+            deliver: async () => {
+                for (const [path, payload] of sends) await postOtlp(options, path, payload);
+            },
+        };
     });
 }

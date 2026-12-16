@@ -95,6 +95,10 @@ What it guarantees without configuration:
 - The resource is yours. Nothing in a batch can set a resource attribute.
 - The browser's text is never used as a template.
 
+**What is counted.** When the browser reports records it had to drop, or the relay leaves invalid ones out, the
+counts are forwarded as one `warn` record in the category `logkit.relay`: "Browser dropped 3 logs and the relay
+rejected 1", with `dropped`, `rejected` and `kind` as attributes.
+
 **When the collector is slow or down.** The relay answers 204 as soon as the batch is valid and forwards
 afterwards, so a page never waits for the collector. If the collector cannot be reached, answers with an error
 or takes longer than `timeoutMs`, the batch is lost and `onError` is called; nothing is retried, because the

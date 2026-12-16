@@ -99,7 +99,7 @@ export interface SpanRecord {
     readonly attributes: Readonly<Record<string, SpanAttributeValue>>;
 }
 
-/** A span sink is a function that writes a finished span somewhere. Its callers contain what it throws. */
+/** A span sink is a function that writes a finished span somewhere. Its callers contain what it throws and report it once. */
 export type SpanSink = (span: SpanRecord) => void;
 
 /** A span sink with an optional lifecycle. Nothing calls these for you: call them when the application stops. */

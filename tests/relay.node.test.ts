@@ -98,6 +98,24 @@ describe("relay handler", () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 
+    it("forwards the browser's dropped count and its own rejected count as one warning record", async () => {
+        const { relay, fetch, deliveries } = forwarding();
+
+        await relay(post(JSON.stringify({ dropped: 3, records: [record, { level: "fatal" }] })));
+        await relay(post(JSON.stringify({ dropped: 2, spans: [] })));
+        await Promise.all(deliveries);
+
+        expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+            "http://collector:4318/v1/logs",
+            "http://collector:4318/v1/logs",
+            "http://collector:4318/v1/logs",
+        ]);
+        const [, logsNotice, spansNotice] = sentBodies(fetch).map((body) => JSON.stringify(body));
+        expect(logsNotice).toContain("Browser dropped 3 logs and the relay rejected 1");
+        expect(logsNotice).toContain('{"key":"tenant","value":{"stringValue":"acme"}}');
+        expect(spansNotice).toContain("Browser dropped 2 spans and the relay rejected 0");
+    });
+
     it("answers 405 to another method and 415 to another content type", async () => {
         const { relay } = forwarding();
 

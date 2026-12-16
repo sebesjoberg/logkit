@@ -31,8 +31,8 @@ the server, as a client component is while it is rendered there.
 
 The sink then sends nothing and retries nothing. Its first record throws an error that says so, which the logger
 reports like any sink failure: to `onSinkError`, or once to the console. Every record written to that sink on the
-server is discarded at once, and `flush()` returns immediately. A span sink behaves the same, but nothing reports
-its error, because the callers of a span sink contain what it throws.
+server is discarded at once, and `flush()` returns immediately. A span sink behaves the same: `createTracedFetch`
+reports its error once, as a warning to its `logger`, or to the console when it has none, as `withSpan` does.
 
 To log from both sides, use `getAppSinks`, which picks the destination by where it runs; see
 [[Server and Client Apps]]. Otherwise give the sink an absolute URL on the server, or leave it out there. A sink
