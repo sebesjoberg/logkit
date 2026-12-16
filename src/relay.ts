@@ -1,3 +1,4 @@
+import { withoutTrailingSlashes } from "./otlp-mapping.js";
 import type { OtlpAttributeValue } from "./otlp-mapping.js";
 
 /**
@@ -77,7 +78,7 @@ async function readText(request: Request, maxBytes: number): Promise<string | un
 /** Posts one OTLP/HTTP JSON request to `path` under the collector's base URL. Rejects unless it is accepted. */
 export async function postOtlp(settings: RelayForwardSettings, path: string, payload: unknown): Promise<void> {
     const fetchFn = settings.fetch ?? globalThis.fetch;
-    const url = `${settings.otlpEndpoint.replace(/\/+$/, "")}/${path}`;
+    const url = `${withoutTrailingSlashes(settings.otlpEndpoint)}/${path}`;
     const response = await fetchFn(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await settings.headers?.()) },

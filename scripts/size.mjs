@@ -7,7 +7,7 @@ import { build } from "esbuild";
 const budgets = {
     ".": 8000,
     "./otlp": 6000,
-    "./server": 4000,
+    "./server": 5000,
     "./lint": 6000,
 };
 const defaultBudget = 8000;

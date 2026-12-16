@@ -1,4 +1,4 @@
-import { toOtlpLogs, toOtlpTraces } from "./otlp-mapping.js";
+import { toOtlpLogs, toOtlpTraces, withoutTrailingSlashes } from "./otlp-mapping.js";
 import type { OtlpAttributeValue } from "./otlp-mapping.js";
 import type { BatchOptions } from "./batcher.js";
 import { resolveContext, toWireRecord, toWireSpan } from "./serialize.js";
@@ -135,7 +135,8 @@ export function getAppSinks(options: AppSinksOptions): AppSinks {
     let spans: BatchingSink<SpanRecord>;
     // Only a page has a document. Deno started with --location has a location on a server.
     if (typeof document === "undefined") {
-        const endpoint = options.otlpEndpoint()?.replace(/\/+$/, "");
+        const configured = options.otlpEndpoint();
+        const endpoint = configured === undefined ? undefined : withoutTrailingSlashes(configured);
         const settings = { resource: { "service.name": options.serviceName }, headers: options.otlpHeaders };
         logs =
             endpoint === undefined
