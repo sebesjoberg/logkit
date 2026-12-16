@@ -11,7 +11,7 @@ export interface LogContext {
 
 /**
  * Creates a store for properties that follow an asynchronous call chain, such as the trace id of the request
- * being handled. Pass its `get` as the `context` option of `createLogger`.
+ * being handled. Pass its `get` as the `context` option of `createTelemetry` or `createLogger`.
  */
 export function createLogContext(): LogContext {
     const storage = new AsyncLocalStorage<Record<string, unknown>>();

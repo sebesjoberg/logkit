@@ -11,7 +11,7 @@ Read [What this does not do](#what-this-does-not-do) before you choose it.
 ## In the browser
 
 ```ts
-import { createLogger, createTracedFetch } from "@sebesjoberg/logkit";
+import { createTelemetry } from "@sebesjoberg/logkit";
 import { getFaroSinks } from "@sebesjoberg/logkit/faro";
 
 const sinks = getFaroSinks({
@@ -19,8 +19,8 @@ const sinks = getFaroSinks({
   app: { name: "shop-web", version: "1.4.0", environment: "production" },
 });
 
-export const logger = createLogger({ category: "app", sinks: [sinks.logs] });
-export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
+export const telemetry = createTelemetry({ category: "app", sinks: [sinks.logs], spans: sinks.spans });
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
 `app.name` becomes `service.name` of the logs and the spans. The options and the mapping are on [[Sinks]].

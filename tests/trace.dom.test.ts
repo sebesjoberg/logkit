@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createTracedFetch, parseTraceparent } from "../src/index.js";
+import { parseTraceparent } from "../src/index.js";
+import { createTracedFetch } from "../src/trace.js";
 import type { LogRecord, RootLogger } from "../src/index.js";
 import { captureLogger, fetchReturning } from "./helpers.js";
 import type { FetchMock } from "./helpers.js";

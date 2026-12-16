@@ -1,9 +1,11 @@
 # logkit
 
-logkit is a structured logger for TypeScript that runs in the browser and on the server and has no dependencies.
+logkit is a structured logger with lightweight tracing for TypeScript that runs in the browser and on the server and
+has no dependencies.
 You log a constant message template with named values, and sinks decide where each record goes: the console,
-your own backend, an OTLP collector, or a function you write. It also adds W3C trace context to `fetch`, helps
-the backend endpoint that receives browser logs, and ships lint rules for message templates.
+your own backend, an OTLP collector, or a function you write. With `createTelemetry` it also adds W3C trace
+context and spans to `fetch` and spans to your own work, helps the backend endpoint that receives browser logs,
+and ships lint rules for message templates.
 
 ## Guide
 

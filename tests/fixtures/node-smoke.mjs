@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { createLogger, createTracedFetch, getConsoleSink, getHttpSink, getMemorySink } from "../../dist/index.js";
+import { createLogger, createTelemetry, getConsoleSink, getHttpSink, getMemorySink } from "../../dist/index.js";
 import { parseLogBatch } from "../../dist/server.js";
 
 const received = [];
@@ -20,7 +20,7 @@ const logger = createLogger({
     category: "smoke",
     sinks: [{ sink: getConsoleSink(), minLevel: "error" }, getHttpSink({ url }), memory],
 });
-createTracedFetch({ logger });
+createTelemetry();
 logger.child("orders").warn("Order {OrderId} is late", { OrderId: 7 });
 await logger.flush();
 await logger.dispose();

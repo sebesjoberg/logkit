@@ -17,15 +17,15 @@ compatible addition does the job.
 
 - `createBatchingSink` options and the retry behaviour.
 - The OTLP sink and the OTLP mapping, which follow the OpenTelemetry logs data model.
-- Client spans: the `spans` option of `createTracedFetch`, `withSpan`, the span sinks, `parseSpanBatch` and the
-  format span batches are posted in.
+- Tracing: `createTelemetry` and its spans, the span sinks, `parseSpanBatch` and the format span batches are
+  posted in. Its scope is meant to stay small; see [[Tracing]].
 - `sampled`.
 - The `@sebesjoberg/logkit/node` entry point.
 - `getFaroSinks` and the `@sebesjoberg/logkit/faro` entry point, which are new, and the Faro mapping. The receivers
   that read the payload are young too: the Collector's `faroreceiver` is alpha and Alloy's `otelcol.receiver.faro`
   is public preview, so what they make of a payload may change.
-- `createRelayHandler`, `toNodeHandler`, `getAppSinks` and `getHttpSinks`, which are new: their options may be
-  renamed or added to.
+- `createRelayHandler`, `toNodeHandler`, `getAppSinks`, `getHttpSinks` and `getOtlpHttpSinks`, which are new:
+  their options may be renamed or added to.
 - The lint rules: new reports can appear in a minor version, so pin the version if lint failures must not surprise
   you.
 - The default console layout. Use the `format` option if tools read it.

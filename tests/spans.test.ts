@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-    createBatchingSink,
-    createTracedFetch,
-    getHttpSpanSink,
-    getMemorySpanSink,
-    parseTraceparent,
-    withSpan,
-} from "../src/index.js";
+import { createBatchingSink, getHttpSpanSink, getMemorySpanSink, parseTraceparent } from "../src/index.js";
+import { createTracedFetch } from "../src/trace.js";
 import type { BatchingSink, SpanRecord } from "../src/index.js";
 import { fetchReturning, sentBodies, spanRecord } from "./helpers.js";
 
@@ -52,88 +46,6 @@ describe("client spans with a propagation rule", () => {
             },
         ]);
         expect(spans.spans[0]?.endTime).toBeGreaterThanOrEqual(spans.spans[0]?.startTime ?? Infinity);
-    });
-});
-
-describe("withSpan", () => {
-    it("times the callback and writes an internal span that starts a trace", async () => {
-        vi.useFakeTimers({ toFake: ["Date", "performance"], now: 1_700_000_000_000 });
-        const spans = getMemorySpanSink();
-
-        const result = await withSpan({ name: "load orders", spans, attributes: { "orders.page": 2 } }, async () => {
-            vi.advanceTimersByTime(250);
-            return "done";
-        });
-
-        expect(result).toBe("done");
-        expect(spans.spans).toEqual([
-            {
-                traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
-                spanId: expect.stringMatching(/^[0-9a-f]{16}$/),
-                name: "load orders",
-                kind: "internal",
-                startTime: 1_700_000_000_000,
-                endTime: 1_700_000_000_250,
-                status: "unset",
-                attributes: { "orders.page": 2 },
-            },
-        ]);
-    });
-
-    it("becomes a child of the parent traceparent and hands its own traceparent to the callback", async () => {
-        const spans = getMemorySpanSink();
-        const parent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
-
-        const own = await withSpan({ name: "save", spans, parent }, (traceparent) => traceparent);
-
-        expect(spans.spans[0]).toMatchObject({
-            traceId: "0af7651916cd43dd8448eb211c80319c",
-            parentSpanId: "b7ad6b7169203331",
-        });
-        expect(parseTraceparent(own)).toEqual({
-            traceId: "0af7651916cd43dd8448eb211c80319c",
-            spanId: spans.spans[0]?.spanId,
-            sampled: true,
-        });
-    });
-
-    it("parents the span of a traced fetch that is given its traceparent", async () => {
-        const spans = getMemorySpanSink();
-        const tracedFetch = createTracedFetch({ fetch: fetchReturning(200), spans, propagateTo: () => true });
-
-        await withSpan({ name: "checkout", spans }, (traceparent) =>
-            tracedFetch("https://api.example/v1/pay", { method: "POST", headers: { traceparent } }),
-        );
-
-        const [request, checkout] = spans.spans;
-        expect(checkout?.name).toBe("checkout");
-        expect(request).toMatchObject({ name: "POST", traceId: checkout?.traceId, parentSpanId: checkout?.spanId });
-    });
-
-    it("marks the span as an error and rethrows when the callback fails", async () => {
-        const spans = getMemorySpanSink();
-        const failure = new RangeError("out of stock");
-
-        await expect(
-            withSpan({ name: "reserve", spans }, () => {
-                throw failure;
-            }),
-        ).rejects.toBe(failure);
-
-        expect(spans.spans[0]).toMatchObject({ status: "error", attributes: { "error.type": "RangeError" } });
-    });
-
-    it("starts a new trace for a parent that is not valid, and writes nothing for one that is not sampled", async () => {
-        const spans = getMemorySpanSink();
-
-        await withSpan({ name: "a", spans, parent: "garbage" }, () => undefined);
-        await withSpan(
-            { name: "b", spans, parent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00" },
-            () => undefined,
-        );
-
-        expect(spans.spans).toHaveLength(1);
-        expect(spans.spans[0]).not.toHaveProperty("parentSpanId");
     });
 });
 

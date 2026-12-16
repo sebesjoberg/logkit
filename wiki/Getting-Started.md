@@ -21,7 +21,7 @@ export const logger = createLogger({
 
 | Option        | Default         | Meaning                                                               |
 | ------------- | --------------- | --------------------------------------------------------------------- |
-| `sinks`       | required        | Each entry is a sink, or `{ sink, minLevel?, categories? }`.          |
+| `sinks`       | none            | Each entry is a sink, or `{ sink, minLevel?, categories? }`.          |
 | `category`    | none            | Category of the root logger: a string or an array of segments.        |
 | `minLevel`    | `"debug"`       | Minimum level for sinks that set none.                                |
 | `levels`      | none            | Minimum level per category; see below.                                |
@@ -33,6 +33,10 @@ A sink entry's `categories` is a list of category prefixes, each a string or an 
 `["app", "orders"]` passes records from `app.orders` and everything below it.
 
 Each logger owns its sinks. There is no global state, and the levels are exactly what you pass here.
+
+To trace requests and work as well, create it with `createTelemetry` instead. It takes the same options, and
+`spans` for a span sink, and gives you the logger, a traced `fetch` and spans with one `flush()` and `dispose()`;
+see [[Tracing]]. Its `logger` is used as shown on this page.
 
 ## Level per category
 

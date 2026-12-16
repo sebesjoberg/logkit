@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLogger, createTracedFetch, getHttpSink, getHttpSpanSink } from "../src/index.js";
+import { createLogger, getHttpSink, getHttpSpanSink } from "../src/index.js";
+import { createTracedFetch } from "../src/trace.js";
 import { getOtlpHttpSink } from "../src/otlp.js";
 import { captureLogger, fetchReturning, logRecord } from "./helpers.js";
 

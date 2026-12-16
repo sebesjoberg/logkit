@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { BatchingSink } from "../src/index.js";
-import { getOtlpHttpSink, getOtlpHttpSpanSink, toOtlpLogs, toOtlpTraces } from "../src/otlp.js";
+import type { BatchingSink, CombinedSinks } from "../src/index.js";
+import { getOtlpHttpSink, getOtlpHttpSinks, getOtlpHttpSpanSink, toOtlpLogs, toOtlpTraces } from "../src/otlp.js";
 import type { WireRecord } from "../src/types.js";
 import { fetchReturning, logRecord, sentBodies, spanRecord } from "./helpers.js";
 
@@ -357,6 +357,102 @@ describe("OTLP span sink", () => {
                 ],
             },
             { resourceSpans: [{ scopeSpans: [{ spans: [{ name: "three" }] }] }] },
+        ]);
+    });
+});
+
+describe("combined OTLP sinks", () => {
+    const pairs: CombinedSinks[] = [];
+
+    afterEach(() => {
+        for (const pair of pairs.splice(0)) pair.dispose();
+    });
+
+    function createPair(options: Partial<Parameters<typeof getOtlpHttpSinks>[0]> = {}): CombinedSinks {
+        const pair = getOtlpHttpSinks({ url: "/otlp", resource: { "service.name": "shop-browser" }, ...options });
+        pairs.push(pair);
+        return pair;
+    }
+
+    it("post records and spans as resourceLogs and resourceSpans in one body to one URL", async () => {
+        const fetch = fetchReturning(204);
+        const pair = createPair({ fetch, context: () => ({ release: "1.2.3" }) });
+
+        pair.logs(logRecord());
+        pair.spans(spanRecord());
+        await pair.flush();
+
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(fetch.mock.calls[0]?.[0]).toBe("/otlp");
+        const release = { key: "release", value: { stringValue: "1.2.3" } };
+        const resource = { attributes: [{ key: "service.name", value: { stringValue: "shop-browser" } }] };
+        expect(sentBodies(fetch)).toMatchObject([
+            {
+                resourceLogs: [
+                    {
+                        resource,
+                        scopeLogs: [
+                            {
+                                scope: { name: "app.orders" },
+                                logRecords: [
+                                    {
+                                        body: { stringValue: "Order 42 is late" },
+                                        attributes: expect.arrayContaining([release]),
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+                resourceSpans: [
+                    {
+                        resource,
+                        scopeSpans: [{ spans: [{ name: "GET", attributes: expect.arrayContaining([release]) }] }],
+                    },
+                ],
+            },
+        ]);
+    });
+
+    it("leave out the part of a kind the batch has none of", async () => {
+        const fetch = fetchReturning(204);
+        const pair = createPair({ fetch });
+
+        pair.logs(logRecord());
+        await pair.flush();
+        pair.spans(spanRecord());
+        await pair.flush();
+
+        const [logsOnly, spansOnly] = sentBodies(fetch);
+        expect(Object.keys(Object(logsOnly))).toEqual(["resourceLogs"]);
+        expect(Object.keys(Object(spansOnly))).toEqual(["resourceSpans"]);
+    });
+
+    it("report what the shared queue had no room for, of either kind, as one warning record", async () => {
+        const fetch = fetchReturning(204);
+        const pair = createPair({ fetch, maxQueueSize: 1 });
+
+        pair.spans(spanRecord({ name: "lost" }));
+        pair.logs(logRecord({ message: "lost" }));
+        pair.spans(spanRecord({ name: "kept" }));
+        await pair.flush();
+
+        expect(sentBodies(fetch)).toMatchObject([
+            {
+                resourceLogs: [
+                    {
+                        scopeLogs: [
+                            {
+                                scope: { name: "logkit" },
+                                logRecords: [
+                                    { severityText: "WARN", body: { stringValue: "Dropped 2 log records and spans" } },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+                resourceSpans: [{ scopeSpans: [{ spans: [{ name: "kept" }] }] }],
+            },
         ]);
     });
 });

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createTracedFetch } from "../src/index.js";
+import { createTracedFetch } from "../src/trace.js";
 import { captureLogger, fetchReturning } from "./helpers.js";
 
 function runFixture(name: string): string {

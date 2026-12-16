@@ -22,7 +22,7 @@ for (const [subpath, target] of Object.entries(manifest.exports)) {
     assert.ok(Object.keys(entries[subpath]).length > 0, `${subpath} exports nothing`);
 }
 
-const { createLogger, createTracedFetch, getConsoleSink, getHttpSink, getHttpSpanSink, getMemorySink } = entries["."];
+const { createLogger, createTelemetry, getConsoleSink, getHttpSink, getHttpSpanSink, getMemorySink } = entries["."];
 
 const bodies = [];
 const server = createServer((request, response) => {
@@ -45,17 +45,20 @@ logger.child("orders").warn("Order {OrderId} is late", { OrderId: 7 });
 await logger.flush();
 logger.dispose();
 
-const spans = getHttpSpanSink({ url });
-const tracedFetch = createTracedFetch({ spans, propagateTo: () => true });
-await tracedFetch(`${url}?token=secret`, { method: "POST", body: "{}" });
-await spans.flush();
-spans.dispose();
+const telemetry = createTelemetry({ spans: getHttpSpanSink({ url }), propagateTo: () => true });
+await telemetry.fetch(`${url}?token=secret`, { method: "POST", body: "{}" });
+await telemetry.dispose();
 
 const faro = entries["./faro"].getFaroSinks({ url, app: { name: "smoke" } });
-createLogger({ category: "smoke", sinks: [faro.logs] }).info("Faro {Kind}", { Kind: "log" });
-await createTracedFetch({ spans: faro.spans, propagateTo: () => true })(url);
-await faro.flush();
-faro.dispose();
+const faroTelemetry = createTelemetry({
+    category: "smoke",
+    sinks: [faro.logs],
+    spans: faro.spans,
+    propagateTo: () => true,
+});
+faroTelemetry.logger.info("Faro {Kind}", { Kind: "log" });
+await faroTelemetry.fetch(url);
+await faroTelemetry.dispose();
 await new Promise((done) => server.close(done));
 
 assert.equal(memory.records.length, 1, "the memory sink kept one record");

@@ -9,9 +9,9 @@ import type { LogRecord, SpanRecord, WireRecord } from "./types.js";
 
 /** A log sink and a span sink that share one batch: one queue, one timer and one request for both kinds. */
 export interface CombinedSinks {
-    /** For the `sinks` of `createLogger`. */
+    /** For the `sinks` of `createTelemetry` or `createLogger`. */
     logs: BatchingSink;
-    /** For the `spans` of `createTracedFetch` and `withSpan`. */
+    /** For the `spans` of `createTelemetry`. */
     spans: BatchingSink<SpanRecord>;
     /** Sends the shared batch, records and spans, and resolves when it is delivered or discarded. Never rejects. */
     flush(): Promise<void>;
