@@ -1,6 +1,6 @@
 # logkit
 
-Structured logging for browser apps, with no dependencies.
+Structured logging for TypeScript in the browser and on the server, with no dependencies.
 
 - a small logger with `{Name}` message templates, levels and categories,
 - built-in sinks for the console, your own backend (batched JSON), an OTLP collector and memory,
@@ -346,6 +346,23 @@ async function handleLogs(request: IncomingMessage, response: ServerResponse): P
   });
 }
 ```
+
+## Browser and server
+
+The same entry point runs in a browser and on a server runtime (Node 20 or later, Deno, Bun, workers). Nothing
+browser-specific is touched unless it exists.
+
+| Behaviour                       | Browser                                 | Server                                                |
+| ------------------------------- | --------------------------------------- | ----------------------------------------------------- |
+| Logger, memory sink             | yes                                     | yes                                                   |
+| Console sink                    | `[category] message` and the properties | the same, after the time and the level                |
+| HTTP, OTLP and batching sinks   | yes                                     | yes, with the global `fetch`                          |
+| Sending the queue on page leave | `sendBeacon` or keepalive `fetch`       | none: `await logger.flush()` before the process exits |
+| Flush interval timer            | a normal timer                          | does not keep the process alive                       |
+| `createTracedFetch` default     | `traceparent` on same-origin requests   | on no request, until `propagateTo` says which         |
+| `@sebesjoberg/logkit/server`    | not meant for it                        | yes                                                   |
+
+A batch that is waiting to be retried does keep a Node process alive until its retries are used up.
 
 ## Lint rules
 
