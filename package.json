@@ -70,10 +70,12 @@
         "size": "node scripts/size.mjs",
         "smoke": "node scripts/smoke.mjs",
         "docs:api": "npm ci --prefix scripts/docs-api --no-audit --no-fund && npm run docs --prefix scripts/docs-api",
+        "docs:site": "npm ci --prefix scripts/docs-api --no-audit --no-fund && npm run docs:site --prefix scripts/docs-api",
         "check": "npm run lint && npm run typecheck && npm test && npm run check:package && npm run size && npm run smoke && npm run docs:api",
         "prepack": "npm run build",
         "pretest": "npm run build",
         "prelint": "npm run build",
+        "prelint:fix": "npm run build",
         "presize": "npm run build",
         "presmoke": "npm run build",
         "version": "node scripts/sync-version.mjs"

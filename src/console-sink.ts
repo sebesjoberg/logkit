@@ -116,3 +116,14 @@ export function getConsoleSink(options: ConsoleSinkOptions = {}): Sink {
         console[record.level](...(format === undefined ? layOut(record, options) : format(record)));
     };
 }
+
+/** What the logger does with a sink failure when it was given no `onSinkError`. */
+export function reportSinkErrorToConsole(error: unknown, record: LogRecord): void {
+    // A runtime without a console must not turn a sink failure into a throw.
+    if (typeof console === "undefined") return;
+    console.error(
+        `logkit: a sink threw on a record of category "${record.category.join(".")}". ` +
+            "Later failures of this sink are not reported; pass onSinkError to handle them.",
+        error,
+    );
+}
