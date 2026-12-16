@@ -26,8 +26,13 @@ export interface ParseLimits {
     maxEntries?: number;
     /** Segments kept per category. Default 10. */
     maxCategoryDepth?: number;
-    /** A record with any other level makes the batch invalid. Default: every level. */
+    /** A record with any other level is invalid. Default: every level. */
     allowedLevels?: readonly LogLevel[];
+    /**
+     * What one invalid record does: `"drop"` leaves it out and counts it in `rejected`, `"reject"` fails the
+     * whole batch with `invalid_record`. Default `"drop"`.
+     */
+    invalidRecords?: "drop" | "reject";
 }
 
 export type ParseErrorCode = "invalid_json" | "invalid_batch" | "too_many_records" | "invalid_record";
@@ -39,7 +44,14 @@ export interface ParseError {
     index?: number;
 }
 
-export type ParseResult = { ok: true; batch: WireBatch } | { ok: false; error: ParseError };
+export type ParseResult =
+    | {
+          ok: true;
+          batch: WireBatch;
+          /** Invalid records left out of `batch`. Always 0 with `invalidRecords: "reject"`. */
+          rejected: number;
+      }
+    | { ok: false; error: ParseError };
 
 interface ResolvedLimits {
     maxRecords: number;
@@ -123,7 +135,8 @@ function fail(code: ParseErrorCode, message: string, index?: number): ParseResul
 
 /**
  * Validates a log batch received from a browser. The input is untrusted: unknown fields are discarded,
- * strings are cut, nesting is capped, and a batch that does not have the wire shape is rejected.
+ * strings are cut, nesting is capped, and a body that does not have the wire shape is rejected. A record that
+ * is not valid is left out and counted, unless `invalidRecords` is `"reject"`.
  * @param body The request body, as text or as already-parsed JSON.
  */
 export function parseLogBatch(body: unknown, limits: ParseLimits = {}): ParseResult {
@@ -151,15 +164,18 @@ export function parseLogBatch(body: unknown, limits: ParseLimits = {}): ParseRes
     }
 
     const records: WireRecord[] = [];
+    let rejected = 0;
     for (const [index, candidate] of parsed.records.entries()) {
         const record = parseRecord(candidate, resolved);
-        if (typeof record === "string") return fail("invalid_record", record, index);
-        records.push(record);
+        if (typeof record !== "string") records.push(record);
+        else if (limits.invalidRecords === "reject") return fail("invalid_record", record, index);
+        else rejected++;
     }
     const dropped = typeof parsed.dropped === "number" && Number.isSafeInteger(parsed.dropped) ? parsed.dropped : 0;
     return {
         ok: true,
         batch: { context: sanitizeObject(parsed.context, resolved, 1), dropped: Math.max(0, dropped), records },
+        rejected,
     };
 }
 
