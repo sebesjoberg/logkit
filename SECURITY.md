@@ -17,7 +17,7 @@ You get an acknowledgement within a week, and a fix or an assessment after that.
 ## Trust boundary
 
 Records sent from a browser are untrusted input: anyone can post anything to the endpoint that receives them.
-`parseLogBatch` in `@sebesjoberg/logkit/server` is the validation point. It limits sizes and nesting and removes
-unknown fields and prototype keys. Authentication, rate limiting and stamping the user from the session are the
+`parseLogBatch` and `parseSpanBatch` in `@sebesjoberg/logkit/server` are the validation points. They limit sizes and
+nesting and remove unknown fields and prototype keys. Authentication, rate limiting and stamping the user from the session are the
 endpoint's job; see the [Backend Endpoint](https://github.com/sebesjoberg/logkit/wiki/Backend-Endpoint) page.
 A way past `parseLogBatch`, or a way to make the logger throw into the application, is a vulnerability.

@@ -17,6 +17,9 @@ compatible addition does the job.
 
 - `createBatchingSink` options and the retry behaviour.
 - The OTLP sink and the OTLP mapping, which follow the OpenTelemetry logs data model.
+- Client spans: the `spans` option of `createTracedFetch`, `withSpan`, the span sinks, `parseSpanBatch` and the
+  format span batches are posted in.
+- `sampled`.
 - The `@sebesjoberg/logkit/node` entry point.
 - The lint rules: new reports can appear in a minor version, so pin the version if lint failures must not surprise
   you.

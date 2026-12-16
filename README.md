@@ -8,6 +8,8 @@ Structured logging for TypeScript in the browser and on the server, with no depe
 npm install @sebesjoberg/logkit
 ```
 
+The package is ES modules only: use `import`, not `require`.
+
 ## Usage
 
 Create the logger once, in one file of your app:

@@ -28,7 +28,7 @@ const recommended: Linter.Config = {
 
 export const configs = { recommended };
 
-export const plugin: ESLint.Plugin = { meta, rules, configs };
+export const plugin: ESLint.Plugin & { configs: typeof configs } = { meta, rules, configs };
 
 recommended.plugins = { logkit: plugin };
 

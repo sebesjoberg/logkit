@@ -178,7 +178,7 @@ export const logger = createLogger({
 
 ## Types
 
-`SampledOptions`, `HttpSinkOptions`, `MemorySink`, `MemorySinkOptions`, `BatchingSink`, `BatchOptions`, `TransportOptions` and
+`ConsoleSinkOptions`, `SampledOptions`, `HttpSinkOptions`, `MemorySink`, `MemorySinkOptions`, `BatchingSink`, `BatchOptions`, `TransportOptions` and
 `SerializeLimits` are exported from `@sebesjoberg/logkit`. `OtlpHttpSinkOptions`, `OtlpMappingOptions`,
 `OtlpAttributeValue` and the request types (`OtlpLogsRequest`, `OtlpScopeLogs`, `OtlpLogRecord`, `OtlpKeyValue`,
 `OtlpAnyValue`) are exported from `@sebesjoberg/logkit/otlp`.

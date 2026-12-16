@@ -302,6 +302,23 @@ describe("sink failures", () => {
         expect(onSinkError.mock.calls).toEqual([[failure, expect.objectContaining({ message: "Saved" })]]);
     });
 
+    it("does not send what onSinkError logs back to an async sink that rejected", async () => {
+        const rejecting = vi.fn<(record: LogRecord) => Promise<void>>(async () => {
+            throw new Error("store is down");
+        });
+        const memory = getMemorySink();
+        const logger = createLogger({
+            onSinkError: () => logger.warn("Sink failed"),
+            sinks: [rejecting, memory],
+        });
+
+        logger.info("Saved");
+        for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+
+        expect(rejecting).toHaveBeenCalledTimes(1);
+        expect(memory.records.map((record) => record.message)).toEqual(["Saved", "Sink failed"]);
+    });
+
     it("calls onSinkError for every failure instead of the console, with the error and the record", () => {
         const consoleError = vi.spyOn(console, "error").mockReturnValue();
         const onSinkError = vi.fn<(error: unknown, record: LogRecord) => void>();
