@@ -25,7 +25,8 @@ Complete endpoints that receive the browser's log records and spans.
 - [[Hono|Recipe Hono]]: the relay handler, on Node and other runtimes.
 - [[Express|Recipe Express]]: the relay handler behind `toNodeHandler`.
 - [[Fastify|Recipe Fastify]]: the relay handler behind `toNodeHandler`, in a plugin of its own.
-- [[ASP.NET Core|Recipe ASP.NET Core]]: a minimal API in C# that logs through `ILogger` and passes spans on.
+- [[ASP.NET Core|Recipe ASP.NET Core]]: a minimal API in C# that logs through `ILogger` and passes spans on,
+  or passes both on to the collector.
 
 ## Reference
 
