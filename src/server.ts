@@ -96,15 +96,19 @@ function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// A name is a key, a category segment or a span name: it is shown and matched on, so it carries no ASCII control
-// characters (U+0000 to U+001F, and U+007F).
+// The browser's text may end up in a terminal or a line-based log, so control characters are removed from it:
+// C0 (U+0000 to U+001F), DEL (U+007F) and C1 (U+0080 to U+009F), which hold the escape and the 8-bit CSI that start
+// a terminal sequence. A name (a key, a category segment or a span name) is one line and keeps none of them. Free
+// text (a message, a template, a string value) keeps tab and line feed, because a stack trace runs over lines.
+const nameControls = /\p{Cc}/gu;
+const textControls = /[^\P{Cc}\t\n]/gu;
+
 function cleanName(text: string, limits: { maxStringLength: number }): string {
-    let clean = "";
-    for (const character of text) {
-        const code = character.charCodeAt(0);
-        if (code > 0x1f && code !== 0x7f) clean += character;
-    }
-    return clip(clean, limits);
+    return clip(text.replace(nameControls, ""), limits);
+}
+
+function cleanText(text: string, limits: { maxStringLength: number }): string {
+    return clip(text.replace(textControls, ""), limits);
 }
 
 function isUsableKey(key: string): boolean {
@@ -116,7 +120,7 @@ function clip(text: string, limits: { maxStringLength: number }): string {
 }
 
 function sanitizeValue(value: unknown, limits: ResolvedLimits, depth: number): JsonValue {
-    if (typeof value === "string") return clip(value, limits);
+    if (typeof value === "string") return cleanText(value, limits);
     if (typeof value === "boolean") return value;
     if (typeof value === "number") return Number.isFinite(value) ? value : null;
     if (Array.isArray(value)) {
@@ -163,8 +167,8 @@ function parseRecord(value: unknown, limits: ResolvedLimits): WireRecord | strin
         timestamp,
         level,
         category: segments,
-        template: clip(template ?? message, limits),
-        message: clip(message, limits),
+        template: cleanText(template ?? message, limits),
+        message: cleanText(message, limits),
         properties: sanitizeObject(properties, limits, 1),
     };
     if (isTraceId(traceId)) record.traceId = traceId;
@@ -191,7 +195,8 @@ function droppedCount(value: unknown): number {
 
 /**
  * Validates a log batch received from a browser. The input is untrusted: unknown fields are discarded,
- * strings are cut, nesting is capped, and a body that does not have the wire shape is rejected. A record that
+ * strings are cut, nesting is capped, and a body that does not have the wire shape is rejected. Control characters
+ * are removed from every string; the message, the template and string values keep tab and line feed. A record that
  * is not valid is left out and counted, unless `invalidRecords` is `"reject"`.
  * @param body The request body, as text or as already-parsed JSON.
  */
@@ -326,7 +331,7 @@ function parseSpan(value: unknown, limits: ResolvedSpanLimits): SpanRecord | str
         if (count >= limits.maxAttributes) break;
         const attribute = cleanName(key, limits);
         if (!isUsableKey(attribute) || !isSpanAttributeValue(item)) continue;
-        kept[attribute] = typeof item === "string" ? clip(item, limits) : item;
+        kept[attribute] = typeof item === "string" ? cleanText(item, limits) : item;
         count++;
     }
     const span: SpanRecord = {
@@ -346,7 +351,7 @@ function parseSpan(value: unknown, limits: ResolvedSpanLimits): SpanRecord | str
  * Validates a span batch received from a browser. The input is untrusted: a span whose ids, name, kind, status
  * or times are not valid is left out and counted, unless `invalidRecords` is `"reject"`. Unknown fields and
  * attributes that are not a string, a finite number or a boolean are discarded, strings are cut, and control
- * characters are removed from the name and from attribute keys.
+ * characters are removed from every string; string values keep tab and line feed.
  * @param body The request body, as text or as already-parsed JSON.
  */
 export function parseSpanBatch(body: unknown, limits: SpanParseLimits = {}): SpanParseResult {

@@ -196,9 +196,14 @@ export async function handleLogs(request: IncomingMessage, response: ServerRespo
 `parseLogBatch(body, limits?)` takes text or parsed JSON and returns `{ ok: true, batch, rejected }` or
 `{ ok: false, error }` with `error.code` `invalid_json`, `invalid_batch`, `too_many_records` or `invalid_record`,
 an `error.message` and, for `invalid_record`, the record's `error.index`. Unknown fields are discarded, strings
-are cut, nesting is capped and the keys `__proto__`, `constructor` and `prototype` are removed. ASCII control
-characters are removed from property keys and category segments, and a key or segment with nothing left is
-dropped.
+are cut, nesting is capped and the keys `__proto__`, `constructor` and `prototype` are removed.
+
+Control characters are removed from every string, before it is cut: U+0000 to U+001F, U+007F and U+0080 to
+U+009F. So a browser cannot send a terminal escape sequence or overwrite a line with a carriage return. Only the
+characters go: the printable rest of an escape sequence, such as `[31m`, stays. Property keys and category
+segments keep none of them, and a key or segment with nothing left is dropped. The message, the template and
+string values keep tab and line feed, so a stack trace keeps its lines. A backend that writes one record per line
+should therefore still encode the text, for example as JSON, or a line feed can start a forged line.
 
 A record that is not valid (a wrong type, an unknown level, a level outside `allowedLevels`) is left out of
 `batch.records` and counted in `rejected`; the rest of the batch is kept. `rejected` is separate from
@@ -302,7 +307,8 @@ codes of `parseLogBatch`; `too_many_records` and `invalid_record` count spans. A
 An invalid span is left out and counted in `rejected`, or fails the batch with `invalidRecords: "reject"`.
 In a valid span, unknown fields are discarded, strings are cut, and an attribute is kept only when its value is
 a string, a finite number or a boolean and its key is not empty, `__proto__`, `constructor` or `prototype`.
-ASCII control characters are removed from the name and from attribute keys.
+Control characters are removed as in `parseLogBatch`: string attribute values keep tab and line feed, and the
+name and attribute keys keep neither.
 
 | Limit             | Default  | Meaning                                                                    |
 | ----------------- | -------- | -------------------------------------------------------------------------- |

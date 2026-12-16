@@ -200,6 +200,57 @@ describe("parseLogBatch", () => {
         expect(batch.context).toEqual({ page: "/" });
     });
 
+    it("removes DEL and C1 control characters from property keys and category segments", () => {
+        const record = validRecord({
+            category: ["app\u009b", "\u0085"],
+            properties: { "order\u007fId\u0080": 42, "\u009f": 1 },
+        });
+
+        const [parsed] = parsedBatch({ records: [record] }).records;
+
+        expect(parsed?.category).toEqual(["app"]);
+        expect(parsed?.properties).toEqual({ orderId: 42 });
+    });
+
+    it("removes control characters from the message and the template but keeps tab and line feed", () => {
+        const text = "Save\u0000 failed\r\n\tat save (app.js:1)\u0007\u007f\u0085";
+        const record = validRecord({ message: text, template: text });
+
+        const [parsed] = parsedBatch({ records: [record] }).records;
+
+        expect(parsed?.message).toBe("Save failed\n\tat save (app.js:1)");
+        expect(parsed?.template).toBe("Save failed\n\tat save (app.js:1)");
+    });
+
+    it("removes terminal escape sequences down to their printable rest, so no colour or cursor code survives", () => {
+        const record = validRecord({
+            message: "\u001b[31mred\u001b[0m \u009b2J\u001b]0;title\u0007",
+        });
+
+        expect(parsedBatch({ records: [record] }).records[0]?.message).toBe("[31mred[0m 2J]0;title");
+    });
+
+    it("removes control characters from string values at every depth and from the context", () => {
+        const properties = {
+            note: "a\r\nb\u001b",
+            nested: { list: ["x\u0000\ty", { deep: "\u009bz\n" }] },
+        };
+
+        const batch = parsedBatch({ context: { page: "/\u001b[2J" }, records: [validRecord({ properties })] });
+
+        expect(batch.records[0]?.properties).toEqual({ note: "a\nb", nested: { list: ["x\ty", { deep: "z\n" }] } });
+        expect(batch.context).toEqual({ page: "/[2J" });
+    });
+
+    it("removes control characters before cutting, so the cut keeps the full length of printable text", () => {
+        const record = validRecord({ message: "\u001b\u001b\u001babcdef", template: "abc\r\ndef" });
+
+        const [parsed] = parsedBatch({ records: [record] }, { maxStringLength: 4 }).records;
+
+        expect(parsed?.message).toBe("abcd");
+        expect(parsed?.template).toBe("abc\n");
+    });
+
     it("drops a property key that is cut to a prototype key", () => {
         const batch = parsedBatch(
             {
@@ -460,6 +511,24 @@ describe("parseSpanBatch", () => {
         expect(batch.spans[0]?.name).toBe("GET /api");
         expect(batch.spans[0]?.attributes).toEqual({ tenant: "a\nb" });
         expect(Object.getPrototypeOf(batch.spans[0]?.attributes)).toBe(Object.prototype);
+    });
+
+    it("removes every control character from the name, tab and C1 included", () => {
+        const name = "GET\t/api\u001b[2J\u009b\u0085\u007f";
+
+        expect(parsedSpans({ spans: [validSpan({ name })] }).spans[0]?.name).toBe("GET/api[2J");
+    });
+
+    it("removes control characters from string attribute values but keeps tab and line feed", () => {
+        const attributes = { "error.stack": "Error\r\n\tat load\u001b[0m\u009b", "\u009bkey\u007f": "v", count: 2 };
+
+        const batch = parsedSpans({ spans: [validSpan({ attributes })] });
+
+        expect(batch.spans[0]?.attributes).toEqual({ "error.stack": "Error\n\tat load[0m", key: "v", count: 2 });
+    });
+
+    it("rejects a name that is only C1 control characters", () => {
+        expect(parseSpanBatch({ spans: [validSpan({ name: "\u0085\u009b" })] })).toMatchObject({ rejected: 1 });
     });
 
     it("drops an attribute key that is cut to a prototype key", () => {
