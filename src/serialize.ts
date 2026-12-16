@@ -1,5 +1,5 @@
-import { isSpanId, isTraceId } from "./types.js";
-import type { JsonObject, JsonValue, LogRecord, WireRecord } from "./types.js";
+import { isSpanAttributeValue, isSpanId, isTraceId } from "./types.js";
+import type { JsonObject, JsonValue, LogRecord, SpanAttributeValue, SpanRecord, WireRecord } from "./types.js";
 
 export interface SerializeLimits {
     /** Longer strings are cut and marked. Default 8000. */
@@ -167,4 +167,13 @@ export function toWireRecord(record: LogRecord, limits?: SerializeLimits): WireR
     if (isSpanId(spanId)) wire.spanId = spanId;
     else if (spanId !== undefined) properties.spanId = serializeValue(spanId, resolved, new Set(), 1);
     return wire;
+}
+
+/** Copies a span, keeping only the attributes JSON can carry as they are: strings, booleans and finite numbers. */
+export function toWireSpan(span: SpanRecord): SpanRecord {
+    const attributes: Record<string, SpanAttributeValue> = {};
+    for (const [key, value] of Object.entries(span.attributes)) {
+        if (isSpanAttributeValue(value)) attributes[key] = value;
+    }
+    return { ...span, attributes };
 }

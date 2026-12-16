@@ -1,3 +1,5 @@
+import type { SpanAttributeValue, SpanRecord, SpanSink } from "./types.js";
+
 export interface TraceContext {
     /** 32 lowercase hex characters. */
     traceId: string;
@@ -13,7 +15,38 @@ export interface TracedFetchOptions {
     propagateTo?: (url: URL) => boolean;
     /** Where failed requests are logged. Left out: failures are not logged. */
     logger?: { warn(template: string, properties?: Record<string, unknown>): void };
+    /**
+     * Where a client span is written for every request that gets a `traceparent` header. The span has the span
+     * id the header carries, so the server's span becomes its child. Left out: no spans.
+     */
+    spans?: SpanSink;
+    /**
+     * Names the span of a request, for example `"GET /api/orders/{id}"`. The name must be low cardinality: a
+     * route template, never a path with ids in it. Default, and when it returns `undefined`: the HTTP method.
+     */
+    spanName?: (request: TracedRequest) => string | undefined;
 }
+
+/** What `spanName` is called with. */
+export interface TracedRequest {
+    /** In upper case. */
+    method: string;
+    url: URL;
+}
+
+export interface SpanOptions {
+    /** Low cardinality: what the work is, without ids. */
+    name: string;
+    /** Where the span is written. */
+    spans: SpanSink;
+    /** A `traceparent` value: the new span becomes a child of its span. Left out or not valid: a new trace. */
+    parent?: string;
+    attributes?: Record<string, SpanAttributeValue>;
+}
+
+const defaultPorts: Record<string, number> = { "http:": 80, "https:": 443 };
+// The methods the OpenTelemetry HTTP conventions know; any other is reported as `_OTHER`.
+const knownMethods = new Set(["CONNECT", "DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "QUERY", "TRACE"]);
 
 const traceparentPattern = /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$/;
 
@@ -75,8 +108,8 @@ function describePath(url: URL | undefined): string {
 }
 
 function resolveMethod(input: RequestInfo | URL, init: RequestInit | undefined): string {
-    if (init?.method !== undefined) return init.method.toUpperCase();
-    if (typeof input === "object" && "method" in input) return input.method.toUpperCase();
+    if (init?.method !== undefined) return init.method;
+    if (typeof input === "object" && "method" in input) return input.method;
     return "GET";
 }
 
@@ -85,9 +118,104 @@ function wasAborted(input: RequestInfo | URL, init: RequestInit | undefined): bo
     return typeof input === "object" && "signal" in input && input.signal.aborted;
 }
 
+function errorType(error: unknown): string {
+    return error instanceof Error ? error.name : "_OTHER";
+}
+
+function emit(sink: SpanSink, span: SpanRecord): void {
+    try {
+        sink(span);
+    } catch {
+        // A span sink that throws must not fail the request or the work the span describes.
+    }
+}
+
+type EndSpan = (durationMs: number, status?: number, failure?: string) => void;
+
+function startClientSpan(
+    options: TracedFetchOptions,
+    sink: SpanSink,
+    context: TraceContext,
+    parentSpanId: string | undefined,
+    originalMethod: string,
+    url: URL,
+): EndSpan {
+    const startTime = Date.now();
+    return (durationMs, status, failure) => {
+        const upperMethod = originalMethod.toUpperCase();
+        const method = knownMethods.has(upperMethod) ? upperMethod : "_OTHER";
+        const attributes: Record<string, SpanAttributeValue> = {
+            "http.request.method": method,
+            "server.address": url.hostname,
+            // Without credentials, query string and fragment, as `path` in the warning: they carry secrets.
+            "url.full": `${url.protocol}//${url.host}${url.pathname}`,
+        };
+        if (originalMethod !== method) attributes["http.request.method_original"] = originalMethod;
+        const port = url.port !== "" ? Number(url.port) : defaultPorts[url.protocol];
+        if (port !== undefined) attributes["server.port"] = port;
+        if (status !== undefined) attributes["http.response.status_code"] = status;
+        if (failure !== undefined) attributes["error.type"] = failure;
+        let name: string | undefined;
+        try {
+            name = options.spanName?.({ method: upperMethod, url });
+        } catch {
+            name = undefined;
+        }
+        emit(sink, {
+            traceId: context.traceId,
+            spanId: context.spanId,
+            ...(parentSpanId === undefined ? {} : { parentSpanId }),
+            name: name ?? (method === "_OTHER" ? "HTTP" : method),
+            kind: "client",
+            startTime,
+            endTime: startTime + durationMs,
+            status: failure === undefined ? "unset" : "error",
+            attributes,
+        });
+    };
+}
+
+/**
+ * Times `run` and writes one `internal` span when it settles. When `run` throws or rejects, the span has the
+ * status `error` and an `error.type` attribute, and the error is passed on unchanged. `run` gets the
+ * `traceparent` of the new span: pass it as the `traceparent` header of a traced fetch, or as `parent` of
+ * another `withSpan`, to make child spans. Nothing is carried over implicitly.
+ */
+export async function withSpan<T>(options: SpanOptions, run: (traceparent: string) => T | Promise<T>): Promise<T> {
+    const parent = parseTraceparent(options.parent ?? "");
+    const context = parent === undefined ? createTraceContext() : { ...parent, spanId: randomHex(8) };
+    const startTime = Date.now();
+    const startedAt = performance.now();
+    let failure: string | undefined;
+    try {
+        return await run(formatTraceparent(context));
+    } catch (error) {
+        failure = errorType(error);
+        throw error;
+    } finally {
+        if (context.sampled) {
+            emit(options.spans, {
+                traceId: context.traceId,
+                spanId: context.spanId,
+                ...(parent === undefined ? {} : { parentSpanId: parent.spanId }),
+                name: options.name,
+                kind: "internal",
+                startTime,
+                endTime: startTime + performance.now() - startedAt,
+                status: failure === undefined ? "unset" : "error",
+                attributes:
+                    failure === undefined
+                        ? { ...options.attributes }
+                        : { ...options.attributes, "error.type": failure },
+            });
+        }
+    }
+}
+
 /**
  * Wraps `fetch`: adds a `traceparent` header to matching requests and logs a warning with the same trace id
- * when a request fails (network error or status 500 and above). The response or error is passed on unchanged.
+ * when a request fails (network error or status 500 and above). With `spans`, it also writes a client span for
+ * every request that got the header. The response or error is passed on unchanged.
  */
 export function createTracedFetch(options: TracedFetchOptions = {}): typeof fetch {
     const propagateTo = options.propagateTo ?? isSameOrigin;
@@ -95,15 +223,25 @@ export function createTracedFetch(options: TracedFetchOptions = {}): typeof fetc
     return async (input, init) => {
         const fetchFn = options.fetch ?? globalThis.fetch;
         const url = resolveUrl(input);
-        const method = resolveMethod(input, init);
+        const originalMethod = resolveMethod(input, init);
+        const method = originalMethod.toUpperCase();
         const path = describePath(url);
         const trace: { traceId?: string; spanId?: string } = {};
         let request = init;
+        let endSpan: EndSpan | undefined;
 
         if (url !== undefined && propagateTo(url)) {
             const inherited = typeof input === "object" && "headers" in input ? input.headers : undefined;
             const headers = new Headers(init?.headers ?? inherited);
-            const context = parseTraceparent(headers.get("traceparent") ?? "") ?? createTraceContext();
+            const inbound = parseTraceparent(headers.get("traceparent") ?? "");
+            let context = inbound ?? createTraceContext();
+            if (options.spans !== undefined) {
+                // The caller's traceparent names the caller's span, so the request gets a span id of its own under it.
+                if (inbound !== undefined) context = { ...inbound, spanId: randomHex(8) };
+                if (context.sampled) {
+                    endSpan = startClientSpan(options, options.spans, context, inbound?.spanId, originalMethod, url);
+                }
+            }
             headers.set("traceparent", formatTraceparent(context));
             trace.traceId = context.traceId;
             trace.spanId = context.spanId;
@@ -116,7 +254,9 @@ export function createTracedFetch(options: TracedFetchOptions = {}): typeof fetc
         try {
             response = await fetchFn(input, request);
         } catch (error) {
-            if (!wasAborted(input, init)) {
+            const aborted = wasAborted(input, init);
+            endSpan?.(performance.now() - startedAt, undefined, aborted ? undefined : errorType(error));
+            if (!aborted) {
                 options.logger?.warn("Request {method} {path} failed: {reason}", {
                     ...trace,
                     method,
@@ -128,12 +268,14 @@ export function createTracedFetch(options: TracedFetchOptions = {}): typeof fetc
             }
             throw error;
         }
-        if (response.status >= 500) {
+        const { status } = response;
+        endSpan?.(performance.now() - startedAt, status, status >= 400 ? String(status) : undefined);
+        if (status >= 500) {
             options.logger?.warn("Request {method} {path} returned {status}", {
                 ...trace,
                 method,
                 path,
-                status: response.status,
+                status,
                 durationMs: elapsed(),
             });
         }

@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import type { Mock } from "vitest";
 import { createLogger, getMemorySink } from "../src/index.js";
-import type { LogRecord, LoggerOptions, RootLogger } from "../src/index.js";
+import type { LogRecord, LoggerOptions, RootLogger, SpanRecord } from "../src/index.js";
 import { renderTemplate } from "../src/render.js";
 
 export function captureLogger(options: Partial<LoggerOptions> = {}): {
@@ -23,6 +23,20 @@ export function logRecord(overrides: Partial<LogRecord> = {}): LogRecord {
         message: renderTemplate(template, properties),
         timestamp: 1_700_000_000_000,
         properties,
+        ...overrides,
+    };
+}
+
+export function spanRecord(overrides: Partial<SpanRecord> = {}): SpanRecord {
+    return {
+        traceId: "0af7651916cd43dd8448eb211c80319c",
+        spanId: "b7ad6b7169203331",
+        name: "GET",
+        kind: "client",
+        startTime: 1_700_000_000_000,
+        endTime: 1_700_000_000_120.5,
+        status: "unset",
+        attributes: { "http.request.method": "GET", "http.response.status_code": 200 },
         ...overrides,
     };
 }

@@ -72,3 +72,55 @@ export function isSpanId(value: unknown): value is string {
 export function isLogLevel(value: unknown): value is LogLevel {
     return logLevels.some((level) => level === value);
 }
+
+export type SpanKind = "client" | "internal";
+
+export type SpanStatus = "unset" | "ok" | "error";
+
+export type SpanAttributeValue = string | number | boolean;
+
+/** One finished span: a timed operation that belongs to a trace. */
+export interface SpanRecord {
+    /** 32 lowercase hex characters. */
+    readonly traceId: string;
+    /** 16 lowercase hex characters. */
+    readonly spanId: string;
+    /** The span this one is a child of. Left out on the first span of a trace. */
+    readonly parentSpanId?: string;
+    /** Low cardinality: `"GET"` or `"GET /api/orders/{id}"`, never a URL with ids in it. */
+    readonly name: string;
+    /** `"client"` for an outgoing request, `"internal"` for work inside the application. */
+    readonly kind: SpanKind;
+    /** Milliseconds since the Unix epoch. May have a fraction. */
+    readonly startTime: number;
+    /** Milliseconds since the Unix epoch. May have a fraction. */
+    readonly endTime: number;
+    readonly status: SpanStatus;
+    readonly attributes: Readonly<Record<string, SpanAttributeValue>>;
+}
+
+/** A span sink is a function that writes a finished span somewhere. Its callers contain what it throws. */
+export type SpanSink = (span: SpanRecord) => void;
+
+/** A span sink with an optional lifecycle. Nothing calls these for you: call them when the application stops. */
+export type FlushableSpanSink = SpanSink & {
+    /** Delivers what the sink still holds. */
+    flush?(): Promise<void>;
+    /** Releases timers and listeners. Call `flush` before it. */
+    dispose?(): void;
+};
+
+/** The JSON body the HTTP span sink posts. */
+export interface WireSpanBatch {
+    /** Page-level fields, evaluated once per batch. */
+    context: JsonObject;
+    /** Spans the browser discarded since the previous batch (queue overflow, oversized or undeliverable). */
+    dropped: number;
+    spans: SpanRecord[];
+}
+
+export function isSpanAttributeValue(value: unknown): value is SpanAttributeValue {
+    return (
+        typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))
+    );
+}

@@ -1,10 +1,10 @@
 import { createBatcher } from "./batcher.js";
 import type { BatchOptions, SendOutcome } from "./batcher.js";
-import type { LogRecord, Sink } from "./types.js";
+import type { LogRecord } from "./types.js";
 
-export interface BatchingSinkConfig<T> extends BatchOptions {
+export interface BatchingSinkConfig<T, R = LogRecord> extends BatchOptions {
     /** Converts a record to the item that is queued. A record it throws on is skipped. */
-    map: (record: LogRecord) => T;
+    map: (record: R) => T;
     /** Builds one request body. `dropped` counts the records discarded since the previous body. */
     serialize: (items: readonly T[], dropped: number) => string;
     /**
@@ -16,8 +16,8 @@ export interface BatchingSinkConfig<T> extends BatchOptions {
     sendOnPageHide?: (body: string) => void;
 }
 
-/** A sink that batches records. */
-export type BatchingSink = Sink & {
+/** A sink that batches records: log records, or spans as `BatchingSink<SpanRecord>`. */
+export type BatchingSink<R = LogRecord> = ((record: R) => void) & {
     /** Sends everything queued and resolves once it is delivered or discarded. Never rejects. */
     flush(): Promise<void>;
     /**
@@ -44,9 +44,10 @@ function onPageHide(listener: () => void): () => void {
 
 /**
  * Builds a sink that queues records and delivers them in batches: by size, by interval and when the page is
- * hidden, with a capped queue and retries. The built-in network sinks are made with it.
+ * hidden, with a capped queue and retries. The built-in network sinks are made with it. `R` is what the sink
+ * takes: a log record by default, or a `SpanRecord` for a span sink.
  */
-export function createBatchingSink<T>(config: BatchingSinkConfig<T>): BatchingSink {
+export function createBatchingSink<T, R = LogRecord>(config: BatchingSinkConfig<T, R>): BatchingSink<R> {
     function sendOnPageHide(body: string): void {
         // Runs inside a page event listener, where a throw or a rejection would surface as an uncaught error.
         try {
@@ -60,7 +61,7 @@ export function createBatchingSink<T>(config: BatchingSinkConfig<T>): BatchingSi
     const batcher = createBatcher<T>({ ...config, transport: { send: config.send, sendOnPageHide } });
     const stopListening = onPageHide(batcher.flushOnPageHide);
 
-    function write(record: LogRecord): void {
+    function write(record: R): void {
         try {
             batcher.add(config.map(record));
         } catch {
