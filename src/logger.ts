@@ -235,6 +235,10 @@ export function createLogger(options: LoggerOptions): RootLogger {
     }
 
     function reportFailure(target: Target, error: unknown, record: LogRecord): void {
+        // A rejection arrives after `emit` has returned, so the sink is marked busy here too: what the callback
+        // logs must not go back to the sink that just failed.
+        const wasBusy = target.busy;
+        target.busy = true;
         try {
             if (options.onSinkError !== undefined) {
                 options.onSinkError(error, record);
@@ -244,6 +248,8 @@ export function createLogger(options: LoggerOptions): RootLogger {
             }
         } catch {
             // Reporting a failure must not become a failure of the caller.
+        } finally {
+            target.busy = wasBusy;
         }
     }
 

@@ -3,17 +3,17 @@
 The same entry point runs in a browser and on a server runtime: Node 20 or later, Deno, Bun and workers. Nothing
 browser-specific is touched unless it exists, and no polyfill is needed.
 
-| Behaviour                       | Browser                                 | Server                                                  |
-| ------------------------------- | --------------------------------------- | ------------------------------------------------------- |
-| Logger and memory sink          | yes                                     | yes                                                     |
-| Console sink                    | `[category] message` and the properties | the same, after the time and the level                  |
-| HTTP, OTLP and batching sinks   | yes                                     | yes, with the global `fetch`                            |
-| Sending the queue on page leave | `sendBeacon` or a keepalive `fetch`     | none: `await logger.dispose()` before the process exits |
-| Flush interval and retry timers | normal timers                           | unreferenced where timers have `unref`, as in Node      |
-| `createTracedFetch` by default  | `traceparent` on same-origin requests   | on no request, until `propagateTo` says which           |
-| `@sebesjoberg/logkit/server`    | not meant for it                        | yes                                                     |
-| `@sebesjoberg/logkit/node`      | no: it imports `node:async_hooks`       | Node, and runtimes that provide that module             |
-| Unhandled errors                | not registered; see [[Getting Started]] | not registered; see [[Getting Started]]                 |
+| Behaviour                       | Browser                                  | Server                                                  |
+| ------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
+| Logger and memory sink          | yes                                      | yes                                                     |
+| Console sink                    | level, `[category]`, message, properties | the same, after the time                                |
+| HTTP, OTLP and batching sinks   | yes                                      | yes, with the global `fetch`                            |
+| Sending the queue on page leave | `sendBeacon` or a keepalive `fetch`      | none: `await logger.dispose()` before the process exits |
+| Flush interval and retry timers | normal timers                            | unreferenced where timers have `unref`, as in Node      |
+| `createTracedFetch` by default  | `traceparent` on same-origin requests    | on no request, until `propagateTo` says which           |
+| `@sebesjoberg/logkit/server`    | not meant for it                         | yes                                                     |
+| `@sebesjoberg/logkit/node`      | no: it imports `node:async_hooks`        | Node, and runtimes that provide that module             |
+| Unhandled errors                | not registered; see [[Getting Started]]  | not registered; see [[Getting Started]]                 |
 
 ## Process exit
 
