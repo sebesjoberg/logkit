@@ -1,5 +1,4 @@
-import type { Rule } from "eslint";
-import type * as ESTree from "estree";
+import type { Node, Rule, TemplateLiteral } from "./types.js";
 import {
     readOptions,
     resolveConstantTemplate,
@@ -12,16 +11,16 @@ import type { PlaceholderCasing } from "./shared.js";
 
 /** `Saved order ${order.id}` becomes `"Saved order {Id}", { Id: order.id }` when every value has a name. */
 function rewrite(
-    template: ESTree.TemplateLiteral,
+    template: TemplateLiteral,
     casing: PlaceholderCasing,
-    textOf: (node: ESTree.Node) => string,
+    textOf: (node: Node) => string,
 ): string | undefined {
     const parts = templateLiteralParts(template);
     const message = parts === undefined ? undefined : toPlaceholderMessage(parts, casing, textOf);
     return message?.properties === undefined ? undefined : `${message.template}, ${message.properties}`;
 }
 
-export const constantTemplate: Rule.RuleModule = {
+export const constantTemplate: Rule = {
     meta: {
         type: "problem",
         docs: {
