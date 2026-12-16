@@ -5,11 +5,13 @@
     "keywords": [
         "browser",
         "error-tracking",
+        "eslint-plugin",
         "frontend",
         "logger",
         "logging",
         "opentelemetry",
         "otlp",
+        "oxlint",
         "structured-logging",
         "traceparent"
     ],
@@ -41,6 +43,10 @@
             "types": "./dist/server.d.ts",
             "import": "./dist/server.js"
         },
+        "./lint": {
+            "types": "./dist/lint.d.ts",
+            "import": "./dist/lint.js"
+        },
         "./package.json": "./package.json"
     },
     "scripts": {
@@ -50,9 +56,13 @@
         "lint:fix": "oxlint --fix && oxfmt",
         "format": "oxfmt",
         "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
-        "prepack": "npm run build"
+        "prepack": "npm run build",
+        "pretest": "npm run build",
+        "prelint": "npm run build"
     },
     "devDependencies": {
+        "@types/estree": "^1.0.11",
+        "eslint": "^10.17.0",
         "happy-dom": "^21.0.4",
         "oxfmt": "^0.83.0",
         "oxlint": "^1.98.0",

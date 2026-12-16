@@ -7,7 +7,8 @@ Structured logging for browser apps, with no dependencies.
 - a building block for writing your own batched sink,
 - capture of uncaught errors and unhandled promise rejections, rate-limited,
 - W3C trace context (`traceparent`) on `fetch`, with a warning logged when a request fails,
-- helpers for the backend endpoint that receives the batches.
+- helpers for the backend endpoint that receives the batches,
+- lint rules for message templates, for ESLint and oxlint.
 
 The package has no dependencies and no peer dependencies, so it adds nothing to audit or keep in step, and the
 logger and its sinks cannot drift apart in version.
@@ -371,6 +372,65 @@ async function handleLogs(request: IncomingMessage, response: ServerResponse): P
       }),
     ),
   });
+}
+```
+
+## Lint rules
+
+`web-logkit/lint` is a lint plugin for ESLint and oxlint that checks the message templates of logging calls.
+
+| Rule                                      | Catches                                                              |
+| ----------------------------------------- | -------------------------------------------------------------------- |
+| `web-logkit/constant-template`            | A template that is not a constant string.                            |
+| `web-logkit/placeholders-have-properties` | A placeholder without a matching property, or used twice.            |
+| `web-logkit/placeholder-casing`           | A placeholder name that is not PascalCase (or camelCase, by option). |
+
+```ts
+log.info(`Saved order ${order.id}`); // constant-template
+log.info("Saved order {OrderId}", { OrderId: order.id });
+
+log.warn("Order {OrderId} is late", { orderId: 7 }); // placeholders-have-properties
+log.warn("Order {OrderId} is late", { OrderId: 7 });
+
+log.info("Loaded {count} orders", { count: 3 }); // placeholder-casing, fixed by --fix
+log.info("Loaded {Count} orders", { Count: 3 });
+```
+
+- `constant-template` accepts a string literal, a template literal without `${}`, a `+` of those, and a `const`
+  in the same file that is initialised with one. For a template literal whose values are plain names it offers
+  the rewrite to placeholders as an editor suggestion.
+- `placeholders-have-properties` checks an object literal without spread; any other properties argument is not
+  judged. Keys that are not in the template are fine. In `error(template, caught, properties)` the third argument
+  is the properties and `{error}` is always available. A two-argument `error` call is judged only when the second
+  argument is an object literal, because without types a variable there may be the caught value.
+- `placeholder-casing` takes `"PascalCase"` (default) or `"camelCase"`. Its fix renames the placeholder and the
+  matching key together.
+
+No type information is used. A call is checked when its method is `log`, `debug`, `info`, `warn` or `error` and
+the object (or the last member of it, as in `this.log`, or the logger a `child()` call starts from) is named `log`
+or `logger` or ends in `Log` or `Logger`; `console` is never checked. Set `loggerNames` (a list of names, or the
+source of a regular expression) to change that, and `placeholderCasing` for the casing, either as a rule option
+or once for all rules under `settings["web-logkit"]`.
+
+ESLint (flat config):
+
+```js
+// eslint.config.js
+import logkit from "web-logkit/lint";
+
+export default [logkit.configs.recommended];
+```
+
+oxlint, which loads it as a JS plugin:
+
+```json
+{
+  "jsPlugins": ["web-logkit/lint"],
+  "rules": {
+    "web-logkit/constant-template": "error",
+    "web-logkit/placeholders-have-properties": "error",
+    "web-logkit/placeholder-casing": ["error", "PascalCase"]
+  }
 }
 ```
 
