@@ -160,6 +160,41 @@ describe("parseLogBatch", () => {
 
         expect(parsedBatch({ records: [record] }).records[0]?.template).toBe("Save failed for 42");
     });
+
+    it("removes control characters from property keys and category segments, and drops those with nothing left", () => {
+        const record = validRecord({
+            category: ["app\u0000", "\n", "", "orders"],
+            properties: {
+                "order\u0000Id\n": 42,
+                "": 1,
+                "\u007f": 2,
+                "__pro\u0000to__": 3,
+                note: "a\nb",
+                nested: { "": 1, "k\t": 2 },
+            },
+        });
+
+        const batch = parsedBatch({ context: { "": 1, "page\r": "/" }, records: [record] });
+
+        expect(batch.records[0]?.category).toEqual(["app", "orders"]);
+        expect(batch.records[0]?.properties).toEqual({ orderId: 42, note: "a\nb", nested: { k: 2 } });
+        expect(Object.getPrototypeOf(batch.records[0]?.properties)).toBe(Object.prototype);
+        expect(batch.context).toEqual({ page: "/" });
+    });
+
+    it("drops a property key that is cut to a prototype key", () => {
+        const batch = parsedBatch(
+            {
+                records: [
+                    validRecord({ message: "m", template: "t", properties: { __proto__x: { polluted: true }, ok: 1 } }),
+                ],
+            },
+            { maxStringLength: 9 },
+        );
+
+        expect(batch.records[0]?.properties).toEqual({ ok: 1 });
+        expect(Object.getPrototypeOf(batch.records[0]?.properties)).toBe(Object.prototype);
+    });
 });
 
 describe("batchToOtlpLogs", () => {
@@ -298,6 +333,7 @@ describe("parseSpanBatch", () => {
         ["a span longer than allowed", validSpan({ startTime: Date.now() - 2 * hour, endTime: Date.now() })],
         ["a start time long ago", validSpan({ startTime: 1000, endTime: 1100 })],
         ["a negative start time", validSpan({ startTime: -5, endTime: -1 })],
+        ["a name of only white space and control characters", validSpan({ name: " \n\u0000\u007f" })],
         ["times far in the future", validSpan({ startTime: Date.now() + 48 * hour, endTime: Date.now() + 48 * hour })],
         ["an end time beyond what a date can hold", validSpan({ startTime: Date.now(), endTime: 1e300 })],
         ["attributes that are an array", validSpan({ attributes: ["http.request.method"] })],
@@ -386,6 +422,36 @@ describe("parseSpanBatch", () => {
         expect(parsedSpans({ spans: [], dropped: "many" }).dropped).toBe(0);
         expect(parsedSpans({ spans: [], dropped: 1.5 }).dropped).toBe(0);
     });
+
+    it("rejects a negative time whatever the allowed distance from the server's clock", () => {
+        const span = validSpan({ startTime: -5, endTime: -1 });
+
+        expect(parseSpanBatch({ spans: [span] }, { maxAgeMs: Infinity })).toMatchObject({ rejected: 1 });
+    });
+
+    it("removes control characters from the name and attribute keys, and drops a key with nothing left", () => {
+        const attributes = {
+            "ten\u0000ant\n": "a\nb",
+            "": "empty",
+            "\u0001\u007f": "control only",
+            "__pro\u0000to__": "x",
+        };
+
+        const batch = parsedSpans({ spans: [validSpan({ name: "GET\u0000 /api\r\n", attributes })] });
+
+        expect(batch.spans[0]?.name).toBe("GET /api");
+        expect(batch.spans[0]?.attributes).toEqual({ tenant: "a\nb" });
+        expect(Object.getPrototypeOf(batch.spans[0]?.attributes)).toBe(Object.prototype);
+    });
+
+    it("drops an attribute key that is cut to a prototype key", () => {
+        const span = validSpan({ attributes: { __proto__x: "polluted", ok: 1 } });
+
+        const batch = parsedSpans({ spans: [span] }, { maxStringLength: 9 });
+
+        expect(batch.spans[0]?.attributes).toEqual({ ok: 1 });
+        expect(Object.getPrototypeOf(batch.spans[0]?.attributes)).toBe(Object.prototype);
+    });
 });
 
 describe("batchToOtlpTraces", () => {
@@ -422,10 +488,9 @@ describe("batchToOtlpTraces", () => {
                 endTimeUnixNano: "1700000000120000000",
                 attributes: [
                     { key: "http.request.method", value: { stringValue: "GET" } },
-                    { key: "tenant", value: { stringValue: "acme" } },
-                    { key: "service.name", value: { stringValue: "forged" } },
                     { key: "client.release", value: { stringValue: "1.2.3" } },
                     { key: "client.tenant", value: { stringValue: "forged-by-context" } },
+                    { key: "tenant", value: { stringValue: "acme" } },
                 ],
             },
         ]);
@@ -438,6 +503,22 @@ describe("batchToOtlpTraces", () => {
 
         expect(request.resourceSpans[0]?.scopeSpans[0]?.spans[0]?.attributes).toEqual([
             { key: "tenant", value: { stringValue: "acme" } },
+        ]);
+    });
+
+    it("leaves out a span attribute or context field named as something the server stamps on the resource", () => {
+        const batch = parsedSpans({
+            context: { "user.id": "forged" },
+            spans: [validSpan({ attributes: { "service.name": "forged", "deployment.environment.name": "x", ok: 1 } })],
+        });
+
+        const request = batchToOtlpTraces(batch, {
+            resource: { "service.name": "shop-web", "deployment.environment.name": "production", "user.id": "u-17" },
+            clientPrefix: "",
+        });
+
+        expect(request.resourceSpans[0]?.scopeSpans[0]?.spans[0]?.attributes).toEqual([
+            { key: "ok", value: { intValue: "1" } },
         ]);
     });
 });

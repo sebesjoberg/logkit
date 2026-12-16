@@ -2,7 +2,7 @@ import { reportSinkErrorToConsole } from "./console-sink.js";
 import { createRedactor } from "./redact.js";
 import type { Redact } from "./redact.js";
 import { renderTemplate } from "./render.js";
-import { logLevels } from "./types.js";
+import { containRejection, logLevels } from "./types.js";
 import type { FlushableSink, LogLevel, LogRecord } from "./types.js";
 
 /** A category as one segment or a list of segments. */
@@ -255,8 +255,10 @@ export function createLogger(options: LoggerOptions): RootLogger {
             if (target.busy || !accepts(target, level, scope)) continue;
             record ??= build(scope, level, template, properties);
             target.busy = true;
+            const handled = record;
             try {
-                target.sink(record);
+                // An `async` function is assignable to `Sink`, so what it returns may be a promise that rejects.
+                containRejection(target.sink(record), (error) => reportFailure(target, error, handled));
             } catch (error) {
                 reportFailure(target, error, record);
             } finally {

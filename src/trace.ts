@@ -1,3 +1,4 @@
+import { containRejection } from "./types.js";
 import type { SpanAttributeValue, SpanRecord, SpanSink } from "./types.js";
 
 export interface TraceContext {
@@ -124,12 +125,14 @@ function errorType(error: unknown): string {
 
 function emit(sink: SpanSink, span: SpanRecord): void {
     try {
-        sink(span);
+        // An `async` function is assignable to `SpanSink`, so what it returns may be a promise that rejects.
+        containRejection(sink(span), () => {});
     } catch {
         // A span sink that throws must not fail the request or the work the span describes.
     }
 }
 
+/** `status` is left out when no status was read: a failed request, or an opaque response, whose status is 0. */
 type EndSpan = (durationMs: number, status?: number, failure?: string) => void;
 
 function startClientSpan(
@@ -153,7 +156,7 @@ function startClientSpan(
         if (originalMethod !== method) attributes["http.request.method_original"] = originalMethod;
         const port = url.port !== "" ? Number(url.port) : defaultPorts[url.protocol];
         if (port !== undefined) attributes["server.port"] = port;
-        if (status !== undefined) attributes["http.response.status_code"] = status;
+        if (status !== undefined && status !== 0) attributes["http.response.status_code"] = status;
         if (failure !== undefined) attributes["error.type"] = failure;
         let name: string | undefined;
         try {
@@ -165,7 +168,7 @@ function startClientSpan(
             traceId: context.traceId,
             spanId: context.spanId,
             ...(parentSpanId === undefined ? {} : { parentSpanId }),
-            name: name ?? (method === "_OTHER" ? "HTTP" : method),
+            name: name !== undefined && name.trim() !== "" ? name : method === "_OTHER" ? "HTTP" : method,
             kind: "client",
             startTime,
             endTime: startTime + durationMs,
@@ -236,9 +239,9 @@ export function createTracedFetch(options: TracedFetchOptions = {}): typeof fetc
             const inbound = parseTraceparent(headers.get("traceparent") ?? "");
             let context = inbound ?? createTraceContext();
             if (options.spans !== undefined) {
-                // The caller's traceparent names the caller's span, so the request gets a span id of its own under it.
-                if (inbound !== undefined) context = { ...inbound, spanId: randomHex(8) };
                 if (context.sampled) {
+                    // The caller's traceparent names the caller's span, so the request gets a span id of its own under it.
+                    if (inbound !== undefined) context = { ...inbound, spanId: randomHex(8) };
                     endSpan = startClientSpan(options, options.spans, context, inbound?.spanId, originalMethod, url);
                 }
             }

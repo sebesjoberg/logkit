@@ -89,7 +89,10 @@ const spanKinds: Record<SpanKind, number> = { internal: 1, client: 3 };
 const statusCodes: Record<SpanStatus, number> = { unset: 0, ok: 1, error: 2 };
 
 // Milliseconds to nanoseconds as text: the value does not fit a JavaScript number.
-function toUnixNano(milliseconds: number): string {
+// The field is unsigned, so a time before 1970 or one that is not a number becomes 0, and the largest is the last date.
+function toUnixNano(time: number): string {
+    if (!(time > 0)) return "0";
+    const milliseconds = Math.min(time, 8.64e15);
     const whole = Math.trunc(milliseconds);
     const nanos = Math.min(999_999, Math.round((milliseconds - whole) * 1e6));
     return `${whole}${nanos.toString().padStart(6, "0")}`;

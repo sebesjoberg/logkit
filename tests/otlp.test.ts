@@ -297,6 +297,22 @@ describe("OTLP trace mapping", () => {
             { key: "http.request.method", value: { stringValue: "GET" } },
         ]);
     });
+
+    it("writes a time before 1970 or one that is not a number as 0, and caps one beyond the last date", () => {
+        const spans = [
+            spanRecord({ startTime: -1.5, endTime: Number.NaN }),
+            spanRecord({ startTime: Number.NEGATIVE_INFINITY, endTime: 1e300 }),
+        ];
+
+        const request = toOtlpTraces(spans, {});
+        const logs = toOtlpLogs([wireRecord({ timestamp: -1.5 })], {});
+
+        expect(request.resourceSpans[0]?.scopeSpans[0]?.spans).toMatchObject([
+            { startTimeUnixNano: "0", endTimeUnixNano: "0" },
+            { startTimeUnixNano: "0", endTimeUnixNano: "8640000000000000000000" },
+        ]);
+        expect(logs.resourceLogs[0]?.scopeLogs[0]?.logRecords[0]?.timeUnixNano).toBe("0");
+    });
 });
 
 describe("OTLP span sink", () => {

@@ -119,6 +119,11 @@ export interface WireSpanBatch {
     spans: SpanRecord[];
 }
 
+/** Hands the rejection of a promise that a sink returned to `onError`, so it is not left unhandled. */
+export function containRejection(result: unknown, onError: (error: unknown) => void): void {
+    if (result instanceof Promise) result.catch(onError);
+}
+
 export function isSpanAttributeValue(value: unknown): value is SpanAttributeValue {
     return (
         typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))

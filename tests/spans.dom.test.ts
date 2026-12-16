@@ -208,17 +208,60 @@ describe("client spans of a traced fetch on a page", () => {
         });
     });
 
-    it("writes no span for a trace the caller marked as not sampled, and keeps the flag", async () => {
+    it("sends a traceparent the caller marked as not sampled on unchanged, and writes no span", async () => {
         const fetch = fetchReturning(200);
         const spans = getMemorySpanSink();
         const tracedFetch = createTracedFetch({ fetch, spans });
+        const traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00";
 
-        await tracedFetch("/api/orders", {
-            headers: { traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00" },
+        await tracedFetch("/api/orders", { headers: { traceparent } });
+
+        expect(sentTraceparent(fetch)).toBe(traceparent);
+        expect(spans.spans).toEqual([]);
+    });
+
+    it.each(["", "  \n\t"])("names the span by the method when spanName returns %j", async (name) => {
+        const spans = getMemorySpanSink();
+        const tracedFetch = createTracedFetch({ fetch: fetchReturning(200), spans, spanName: () => name });
+
+        await tracedFetch("/api/orders", { method: "PUT" });
+
+        expect(spans.spans[0]?.name).toBe("PUT");
+    });
+
+    it("contains the rejection of a span sink that is an async function", async () => {
+        const handlers: unknown[] = [];
+        const tracedFetch = createTracedFetch({
+            fetch: fetchReturning(200),
+            spans: () => {
+                const rejection = Promise.reject(new Error("sink is broken"));
+                const attach = rejection.catch.bind(rejection);
+                rejection.catch = (handler) => {
+                    handlers.push(handler);
+                    return attach(handler);
+                };
+                return rejection;
+            },
         });
 
-        expect(sentTraceparent(fetch)).toMatch(/^00-0af7651916cd43dd8448eb211c80319c-[0-9a-f]{16}-00$/);
-        expect(spans.spans).toEqual([]);
+        await expect(tracedFetch("/api/orders")).resolves.toMatchObject({ status: 200 });
+
+        expect(handlers).toHaveLength(1);
+    });
+
+    it("records no status code and no error for an opaque response, whose status is 0", async () => {
+        const opaque = new Response(null);
+        Object.defineProperty(opaque, "status", { value: 0 });
+        Object.defineProperty(opaque, "type", { value: "opaque" });
+        const spans = getMemorySpanSink();
+        const tracedFetch = createTracedFetch({ fetch: vi.fn<typeof fetch>(async () => opaque), spans });
+
+        const response = await tracedFetch("/api/pixel", { mode: "no-cors" });
+
+        expect(response.status).toBe(0);
+        expect(spans.spans[0]?.status).toBe("unset");
+        expect(spans.spans[0]?.attributes).not.toHaveProperty("http.response.status_code");
+        expect(spans.spans[0]?.attributes).not.toHaveProperty("error.type");
     });
 
     it("returns the response when the span sink throws", async () => {
