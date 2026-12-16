@@ -71,7 +71,9 @@ export interface Logger {
     with(properties: Record<string, unknown>): Logger;
 }
 
-type AsyncDisposeKey = SymbolConstructor extends { readonly asyncDispose: infer Key extends symbol } ? Key : never;
+export type AsyncDisposeKey = SymbolConstructor extends { readonly asyncDispose: infer Key extends symbol }
+    ? Key
+    : never;
 
 /** `await using` support, present where the compiler's `lib` knows `Symbol.asyncDispose`. */
 export type AsyncDisposal = { [Key in AsyncDisposeKey]: () => Promise<void> };

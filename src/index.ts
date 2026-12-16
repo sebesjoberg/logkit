@@ -1,6 +1,7 @@
 export { createLogger } from "./logger.js";
 export type {
     AsyncDisposal,
+    AsyncDisposeKey,
     Category,
     CategorySource,
     Logger,
