@@ -80,7 +80,7 @@ and conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Releasing
 
-Releases are automated in CI. Run the [Prepare release](https://github.com/sebesjoberg/logkit/actions/workflows/prepare-release.yml) action, pick `patch`, `minor` or `major`, and merge the pull request it opens. CI then publishes to npm, tags the commit and creates the GitHub release.
+Releases are automated in CI. Run the [Prepare release](https://github.com/sebesjoberg/logkit/actions/workflows/prepare-release.yml) action, pick `patch`, `minor` or `major`, and merge the pull request it opens. CI then stages the version on npm, tags the commit and creates the GitHub release. A maintainer approves the staged version on npmjs.com; until then it cannot be installed.
 
 Versions follow [Semantic Versioning](https://semver.org/). The details are on the [Releasing](https://github.com/sebesjoberg/logkit/wiki/Releasing) wiki page.
 

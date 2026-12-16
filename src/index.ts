@@ -12,7 +12,7 @@ export type {
 export type { Redact } from "./redact.js";
 export { isLogLevel, logLevels } from "./types.js";
 export type { FlushableSink, LogLevel, LogRecord, Sink } from "./types.js";
-export { getConsoleSink } from "./console-sink.js";
+export { getConsoleSink, type ConsoleSinkOptions } from "./console-sink.js";
 export { getMemorySink } from "./memory-sink.js";
 export type { MemorySink, MemorySinkOptions } from "./memory-sink.js";
 export { getHttpSink } from "./http-sink.js";
