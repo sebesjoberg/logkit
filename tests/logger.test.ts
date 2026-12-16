@@ -319,7 +319,7 @@ describe("console and backend together", () => {
     });
 
     it("sends verbose records when the level override is stored in localStorage", async () => {
-        localStorage.setItem("web-logkit:level", "debug");
+        localStorage.setItem("logkit:level", "debug");
         const logger = createWith();
 
         logger.debug("cache miss");
@@ -340,7 +340,7 @@ describe("console and backend together", () => {
     });
 
     it("ignores a stored override when the key is turned off", () => {
-        localStorage.setItem("web-logkit:level", "debug");
+        localStorage.setItem("logkit:level", "debug");
 
         expect(createWith({ levelOverrideKey: false }).getLevelOverride()).toBeUndefined();
     });
@@ -355,9 +355,9 @@ describe("console and backend together", () => {
         await logger.flush();
 
         expect(sentMessages()).toEqual(["verbose on"]);
-        expect(localStorage.getItem("web-logkit:level")).toBeNull();
+        expect(localStorage.getItem("logkit:level")).toBeNull();
         logger.setLevelOverride("error");
-        expect(localStorage.getItem("web-logkit:level")).toBe("error");
+        expect(localStorage.getItem("logkit:level")).toBe("error");
     });
 
     it("sends uncaught errors to the backend unless capturing is turned off", async () => {

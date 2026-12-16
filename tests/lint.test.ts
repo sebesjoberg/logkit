@@ -79,7 +79,7 @@ tester.run("constant-template", ruleNamed("constant-template"), {
         },
         {
             code: "trail.info(`Saved order ${orderId}`);",
-            settings: { "web-logkit": { loggerNames: "^trail$" } },
+            settings: { logkit: { loggerNames: "^trail$" } },
             errors: [{ messageId: "notConstant", suggestions: 1 }],
         },
     ],
@@ -142,7 +142,7 @@ tester.run("placeholder-casing", ruleNamed("placeholder-casing"), {
         },
         {
             code: 'log.info("Loaded {orderCount} orders", { orderCount: 3 });',
-            settings: { "web-logkit": { placeholderCasing: "camelCase" } },
+            settings: { logkit: { placeholderCasing: "camelCase" } },
         },
         'logger.error("Could not save order {OrderId}: {error}", caught, { OrderId: 7 });',
         'console.log("Loaded {count} orders", { count: 3 });',
@@ -221,7 +221,7 @@ describe("lint plugin", () => {
         const [result] = await eslint.lintFiles([fixture]);
 
         const ruleIds = result?.messages.map((message) => message.ruleId);
-        expect(ruleIds).toEqual(expectedRules.map((rule) => `web-logkit/${rule}`));
+        expect(ruleIds).toEqual(expectedRules.map((rule) => `logkit/${rule}`));
     });
 
     it("reports the same rules on the fixture under oxlint, loaded from the built package as a JS plugin", () => {
@@ -246,6 +246,6 @@ describe("lint plugin", () => {
                 ? report.diagnostics
                 : [];
         const codes = diagnostics.map((diagnostic: { code?: unknown }) => diagnostic.code);
-        expect(codes).toEqual(expectedRules.map((rule) => `web-logkit(${rule})`));
+        expect(codes).toEqual(expectedRules.map((rule) => `logkit(${rule})`));
     });
 });

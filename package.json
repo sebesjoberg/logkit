@@ -1,5 +1,5 @@
 {
-    "name": "web-logkit",
+    "name": "@sebesjoberg/logkit",
     "version": "0.1.0",
     "description": "Dependency-free browser logging: a small structured logger with console, batching HTTP and OTLP sinks, global error capture, W3C trace context on fetch and helpers for the receiving endpoint.",
     "keywords": [
@@ -15,14 +15,14 @@
         "structured-logging",
         "traceparent"
     ],
-    "homepage": "https://github.com/sebesjoberg/web-logkit#readme",
+    "homepage": "https://github.com/sebesjoberg/logkit#readme",
     "bugs": {
-        "url": "https://github.com/sebesjoberg/web-logkit/issues"
+        "url": "https://github.com/sebesjoberg/logkit/issues"
     },
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/sebesjoberg/web-logkit.git"
+        "url": "git+https://github.com/sebesjoberg/logkit.git"
     },
     "files": [
         "dist"
@@ -48,6 +48,9 @@
             "import": "./dist/lint.js"
         },
         "./package.json": "./package.json"
+    },
+    "publishConfig": {
+        "access": "public"
     },
     "scripts": {
         "build": "node scripts/clean.mjs dist && tsc -p tsconfig.build.json",

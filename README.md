@@ -1,4 +1,4 @@
-# web-logkit
+# logkit
 
 Structured logging for browser apps, with no dependencies.
 
@@ -14,12 +14,12 @@ The package has no dependencies and no peer dependencies, so it adds nothing to 
 logger and its sinks cannot drift apart in version.
 
 A runnable demo with a relay, end-to-end tests and a Grafana stack is in
-[web-logkit-demo](https://github.com/sebesjoberg/web-logkit-demo).
+[logkit-demo](https://github.com/sebesjoberg/logkit-demo).
 
 ## Install
 
 ```sh
-npm install web-logkit
+npm install @sebesjoberg/logkit
 ```
 
 ## Quick start
@@ -28,7 +28,7 @@ Create the logger once, in one file of your app:
 
 ```ts
 // log.ts
-import { createLogger, getConsoleSink, getHttpSink } from "web-logkit";
+import { createLogger, getConsoleSink, getHttpSink } from "@sebesjoberg/logkit";
 
 export const logger = createLogger({
   category: "app",
@@ -63,13 +63,13 @@ Uncaught errors and unhandled promise rejections are logged through the same log
 **`createLogger(options): RootLogger`**
 Each logger owns its sinks. Loggers created separately share nothing, and there is no global state.
 
-| Option                | Default              | Meaning                                                                                   |
-| --------------------- | -------------------- | ----------------------------------------------------------------------------------------- |
-| `sinks`               | required             | Each entry is a sink, or `{ sink, minLevel?, categories? }`.                              |
-| `category`            | none                 | Category of the root logger: a string or an array of segments.                            |
-| `minLevel`            | `"debug"`            | Minimum level for sinks that set none.                                                    |
-| `levelOverrideKey`    | `"web-logkit:level"` | `localStorage` key with a level that replaces every sink's minimum. `false` turns it off. |
-| `captureGlobalErrors` | `true`               | `false`, or `installGlobalErrorHandlers` options plus `category` (default `"unhandled"`). |
+| Option                | Default          | Meaning                                                                                   |
+| --------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
+| `sinks`               | required         | Each entry is a sink, or `{ sink, minLevel?, categories? }`.                              |
+| `category`            | none             | Category of the root logger: a string or an array of segments.                            |
+| `minLevel`            | `"debug"`        | Minimum level for sinks that set none.                                                    |
+| `levelOverrideKey`    | `"logkit:level"` | `localStorage` key with a level that replaces every sink's minimum. `false` turns it off. |
+| `captureGlobalErrors` | `true`           | `false`, or `installGlobalErrorHandlers` options plus `category` (default `"unhandled"`). |
 
 A sink entry's `categories` is a list of category prefixes: `categories: [["app", "orders"]]` passes records from
 `app.orders` and everything below it.
@@ -106,7 +106,7 @@ To turn on verbose logging for one user, run this in their browser console and r
 off.
 
 ```js
-localStorage.setItem("web-logkit:level", "debug");
+localStorage.setItem("logkit:level", "debug");
 ```
 
 A record, as sinks receive it:
@@ -124,12 +124,12 @@ interface LogRecord {
 
 ## Built-in sinks
 
-| Sink                       | Import from       | What it does                                                                     |
-| -------------------------- | ----------------- | -------------------------------------------------------------------------------- |
-| `getConsoleSink()`         | `web-logkit`      | Writes to `console.debug`, `info`, `warn` or `error` by level.                   |
-| `getHttpSink(options)`     | `web-logkit`      | Posts batches as JSON to your own backend.                                       |
-| `getOtlpHttpSink(options)` | `web-logkit/otlp` | Posts batches as OTLP/HTTP JSON straight to a collector.                         |
-| `getMemorySink(options?)`  | `web-logkit`      | Keeps the latest records in `records`, for tests and for showing them in a page. |
+| Sink                       | Import from                | What it does                                                                     |
+| -------------------------- | -------------------------- | -------------------------------------------------------------------------------- |
+| `getConsoleSink()`         | `@sebesjoberg/logkit`      | Writes to `console.debug`, `info`, `warn` or `error` by level.                   |
+| `getHttpSink(options)`     | `@sebesjoberg/logkit`      | Posts batches as JSON to your own backend.                                       |
+| `getOtlpHttpSink(options)` | `@sebesjoberg/logkit/otlp` | Posts batches as OTLP/HTTP JSON straight to a collector.                         |
+| `getMemorySink(options?)`  | `@sebesjoberg/logkit`      | Keeps the latest records in `records`, for tests and for showing them in a page. |
 
 ### `getHttpSink(options)`
 
@@ -191,7 +191,7 @@ expect(sink.records.map((record) => record.message)).toEqual(["Saved order 7"]);
 A sink is a function that takes a record. Pass one straight to `createLogger`:
 
 ```ts
-import { createLogger, type Sink } from "web-logkit";
+import { createLogger, type Sink } from "@sebesjoberg/logkit";
 
 const toastSink: Sink = (record) => showToast(record.message);
 
@@ -212,7 +212,7 @@ It supplies the queue with its cap, batching by size and interval, retries with 
 queued when the page is hidden.
 
 ```ts
-import { createBatchingSink, toWireRecord, type WireRecord } from "web-logkit";
+import { createBatchingSink, toWireRecord, type WireRecord } from "@sebesjoberg/logkit";
 
 export const vendorSink = createBatchingSink<WireRecord>({
   map: (record) => toWireRecord(record),
@@ -276,7 +276,7 @@ export const tracedFetch = createTracedFetch({ logger: logger.child("fetch") });
 **`createTraceparent(): string`** returns a new `traceparent` value (version 00, sampled, random ids).
 **`parseTraceparent(value): TraceContext | undefined`** returns `{ traceId, spanId, sampled }` or `undefined`.
 
-## `web-logkit/server` (Node or any runtime, no DOM)
+## `@sebesjoberg/logkit/server` (Node or any runtime, no DOM)
 
 **`parseLogBatch(body, limits?): { ok: true, batch } | { ok: false, error }`**
 Validates a request body (text or parsed JSON) from a browser. Unknown fields are discarded, strings are cut,
@@ -348,10 +348,10 @@ Everything in a batch comes from a browser you do not control. The endpoint that
 7. Answer 204. Forward to your log store after answering, so a slow log store does not hold browser connections.
 
 A Node endpoint, shortened from the relay in the
-[demo](https://github.com/sebesjoberg/web-logkit-demo):
+[demo](https://github.com/sebesjoberg/logkit-demo):
 
 ```ts
-import { batchToOtlpLogs, parseLogBatch } from "web-logkit/server";
+import { batchToOtlpLogs, parseLogBatch } from "@sebesjoberg/logkit/server";
 
 async function handleLogs(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const session = await authenticate(request); // your own
@@ -377,13 +377,13 @@ async function handleLogs(request: IncomingMessage, response: ServerResponse): P
 
 ## Lint rules
 
-`web-logkit/lint` is a lint plugin for ESLint and oxlint that checks the message templates of logging calls.
+`@sebesjoberg/logkit/lint` is a lint plugin for ESLint and oxlint that checks the message templates of logging calls.
 
-| Rule                                      | Catches                                                              |
-| ----------------------------------------- | -------------------------------------------------------------------- |
-| `web-logkit/constant-template`            | A template that is not a constant string.                            |
-| `web-logkit/placeholders-have-properties` | A placeholder without a matching property, or used twice.            |
-| `web-logkit/placeholder-casing`           | A placeholder name that is not PascalCase (or camelCase, by option). |
+| Rule                                  | Catches                                                              |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| `logkit/constant-template`            | A template that is not a constant string.                            |
+| `logkit/placeholders-have-properties` | A placeholder without a matching property, or used twice.            |
+| `logkit/placeholder-casing`           | A placeholder name that is not PascalCase (or camelCase, by option). |
 
 ```ts
 log.info(`Saved order ${order.id}`); // constant-template
@@ -410,13 +410,13 @@ No type information is used. A call is checked when its method is `log`, `debug`
 the object (or the last member of it, as in `this.log`, or the logger a `child()` call starts from) is named `log`
 or `logger` or ends in `Log` or `Logger`; `console` is never checked. Set `loggerNames` (a list of names, or the
 source of a regular expression) to change that, and `placeholderCasing` for the casing, either as a rule option
-or once for all rules under `settings["web-logkit"]`.
+or once for all rules under `settings["logkit"]`.
 
 ESLint (flat config):
 
 ```js
 // eslint.config.js
-import logkit from "web-logkit/lint";
+import logkit from "@sebesjoberg/logkit/lint";
 
 export default [logkit.configs.recommended];
 ```
@@ -425,11 +425,11 @@ oxlint, which loads it as a JS plugin:
 
 ```json
 {
-  "jsPlugins": ["web-logkit/lint"],
+  "jsPlugins": ["@sebesjoberg/logkit/lint"],
   "rules": {
-    "web-logkit/constant-template": "error",
-    "web-logkit/placeholders-have-properties": "error",
-    "web-logkit/placeholder-casing": ["error", "PascalCase"]
+    "logkit/constant-template": "error",
+    "logkit/placeholders-have-properties": "error",
+    "logkit/placeholder-casing": ["error", "PascalCase"]
   }
 }
 ```

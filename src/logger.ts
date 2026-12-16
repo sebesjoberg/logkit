@@ -29,7 +29,7 @@ export interface LoggerOptions {
     minLevel?: LogLevel;
     /**
      * `localStorage` key holding a level that replaces every sink's minimum level in this browser,
-     * so verbose logging can be turned on for one user. Default `"web-logkit:level"`; `false` turns it off.
+     * so verbose logging can be turned on for one user. Default `"logkit:level"`; `false` turns it off.
      */
     levelOverrideKey?: string | false;
     /**
@@ -112,7 +112,7 @@ function writeOverride(key: string | false, level: LogLevel | undefined): void {
  * their root's sinks.
  */
 export function createLogger(options: LoggerOptions): RootLogger {
-    const overrideKey = options.levelOverrideKey ?? "web-logkit:level";
+    const overrideKey = options.levelOverrideKey ?? "logkit:level";
     const defaultLevel = options.minLevel ?? "debug";
     const targets = options.sinks.map((entry): Target => {
         const config = typeof entry === "function" ? { sink: entry } : entry;

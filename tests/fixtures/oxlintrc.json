@@ -2,8 +2,8 @@
     "jsPlugins": ["../../dist/lint.js"],
     "categories": { "correctness": "off" },
     "rules": {
-        "web-logkit/constant-template": "error",
-        "web-logkit/placeholders-have-properties": "error",
-        "web-logkit/placeholder-casing": "error"
+        "logkit/constant-template": "error",
+        "logkit/placeholders-have-properties": "error",
+        "logkit/placeholder-casing": "error"
     }
 }

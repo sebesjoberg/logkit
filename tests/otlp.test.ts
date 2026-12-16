@@ -199,7 +199,7 @@ describe("OTLP sink", () => {
                         scopeLogs: [
                             { scope: { name: "app.orders" } },
                             {
-                                scope: { name: "web-logkit" },
+                                scope: { name: "logkit" },
                                 logRecords: [{ severityText: "WARN", body: { stringValue: "Dropped 1 log records" } }],
                             },
                         ],

@@ -40,9 +40,9 @@
         {
             "files": ["src/**"],
             "rules": {
-                "web-logkit/constant-template": "error",
-                "web-logkit/placeholders-have-properties": "error",
-                "web-logkit/placeholder-casing": ["error", "camelCase"]
+                "logkit/constant-template": "error",
+                "logkit/placeholders-have-properties": "error",
+                "logkit/placeholder-casing": ["error", "camelCase"]
             }
         }
     ],

@@ -29,7 +29,7 @@ export type PropertiesArgument =
     | { kind: "unknown" }
     | { kind: "object"; node: ESTree.ObjectExpression; keys: Map<string, ESTree.Property>; hasError: boolean };
 
-export const settingsKey = "web-logkit";
+export const settingsKey = "logkit";
 
 export const sharedOptionProperties = {
     loggerNames: {
