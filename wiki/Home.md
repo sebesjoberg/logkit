@@ -13,22 +13,25 @@ the backend endpoint that receives browser logs, and ships lint rules for messag
 - [[Context and Redaction]]: properties for every record with `context` and `with()`, and hiding values with
   `redact`.
 - [[Tracing]]: `traceparent` on `fetch`, client spans, and logging failed requests.
+- [[Server and Client Apps]]: one `log.ts` for server and client code in Next.js and TanStack Start, and the
+  choice between sending to a collector directly and through your backend.
 
 ## Recipes
 
-Complete endpoints that receive the browser's batches at `POST /api/logs`.
+Complete endpoints that receive the browser's log records and spans.
 
-- [[Express|Recipe Express]]: TypeScript with `parseLogBatch`.
-- [[Hono|Recipe Hono]]: TypeScript with `parseLogBatch`, on Node and other runtimes.
-- [[Fastify|Recipe Fastify]]: TypeScript with `parseLogBatch` and a route `bodyLimit`.
-- [[Next.js|Recipe Next.js]]: an App Router route handler that caps the body while reading it.
-- [[ASP.NET Core|Recipe ASP.NET Core]]: a minimal API in C# that logs through `ILogger`.
+- [[Next.js|Recipe Next.js]]: one `log.ts` and an App Router route handler.
+- [[TanStack Start|Recipe TanStack Start]]: one `log.ts` and a server route.
+- [[Hono|Recipe Hono]]: the relay handler, on Node and other runtimes.
+- [[Express|Recipe Express]]: the relay handler behind `toNodeHandler`.
+- [[Fastify|Recipe Fastify]]: the relay handler behind `toNodeHandler`, in a plugin of its own.
+- [[ASP.NET Core|Recipe ASP.NET Core]]: a minimal API in C# that logs through `ILogger` and passes spans on.
 
 ## Reference
 
 - [API reference](https://sebesjoberg.github.io/logkit/): every export of the five entry points, generated from the
   source.
-- [[Backend Endpoint]]: the wire format and how to receive it safely.
+- [[Backend Endpoint]]: the wire format, the relay handler and how to receive a batch safely.
 - [[Browser and Server]]: what differs between runtimes.
 - [[Lint Rules]]: rules for message templates and for `console` calls, for ESLint and oxlint.
 

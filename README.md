@@ -64,7 +64,9 @@ OTLP: the properties, the template and the trace id of each record are fields to
   leave.
 - W3C trace context (`traceparent`) on `fetch`, with a warning logged when a request fails.
 - Client spans for those requests, sent like the records, so the server's span has a parent in the trace backend.
-- Helpers for the backend endpoint that validates the batches and forwards them as OTLP.
+- A ready-made backend endpoint, `createRelayHandler`, that validates the batches, stamps who the user is and
+  forwards them as OTLP, and the functions it is made of.
+- One `log.ts` for server and client code in Next.js and TanStack Start, with `getAppSinks`.
 - Lint rules for message templates, for ESLint and oxlint.
 - A `no-console` lint rule that moves `console` calls to the logger, with a fix where that is safe.
 
@@ -75,13 +77,15 @@ OTLP: the properties, the template and the trace id of each record are fields to
 - [Writing a sink](https://github.com/sebesjoberg/logkit/wiki/Writing-a-Sink)
 - [Context and redaction](https://github.com/sebesjoberg/logkit/wiki/Context-and-Redaction)
 - [Tracing](https://github.com/sebesjoberg/logkit/wiki/Tracing)
+- [Server and client apps](https://github.com/sebesjoberg/logkit/wiki/Server-and-Client-Apps)
 - [Backend endpoint](https://github.com/sebesjoberg/logkit/wiki/Backend-Endpoint)
 - [Browser and server](https://github.com/sebesjoberg/logkit/wiki/Browser-and-Server)
 - [Lint rules](https://github.com/sebesjoberg/logkit/wiki/Lint-Rules)
 - Recipes for the backend endpoint: [Express](https://github.com/sebesjoberg/logkit/wiki/Recipe-Express),
   [Fastify](https://github.com/sebesjoberg/logkit/wiki/Recipe-Fastify),
   [Hono](https://github.com/sebesjoberg/logkit/wiki/Recipe-Hono),
-  [Next.js](https://github.com/sebesjoberg/logkit/wiki/Recipe-Next.js) and
+  [Next.js](https://github.com/sebesjoberg/logkit/wiki/Recipe-Next.js),
+  [TanStack Start](https://github.com/sebesjoberg/logkit/wiki/Recipe-TanStack-Start) and
   [ASP.NET Core](https://github.com/sebesjoberg/logkit/wiki/Recipe-ASP.NET-Core)
 - [API reference](https://sebesjoberg.github.io/logkit/) for the five entry points
 - [Path to 1.0](https://github.com/sebesjoberg/logkit/wiki/Stability)

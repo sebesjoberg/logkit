@@ -1,174 +1,129 @@
 # Recipe: ASP.NET Core
 
-A minimal API endpoint that receives the batches `getHttpSink` posts to `/api/logs` and writes each record to
-`ILogger`. There is no logkit on the server: the wire format is two records, and the checks mirror the defaults
-of `parseLogBatch`. The format and the rules are in [[Backend Endpoint]]. Verified with .NET 10.
+A minimal API that takes the browser's log records into `ILogger`, and passes the browser's spans on to an
+OpenTelemetry collector. There is no logkit on the server; this is all the C# there is. It was run on .NET 10
+against the real sinks.
 
 ```csharp
+using System.Text;
 using System.Text.Json;
-using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
-
-// Register your authentication and authorization here.
-builder.Services.AddRateLimiter(options =>
-{
-    // The sink retries a batch that is answered 429.
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("logs", http => RateLimitPartition.GetFixedWindowLimiter(
-        http.User.Identity?.Name ?? http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
-});
-
+builder.Services.AddHttpClient();
 var app = builder.Build();
 
-// app.UseAuthentication() and app.UseAuthorization() go here, before the rate limiter.
-app.UseRateLimiter();
+var collector = app.Configuration["Otlp:Endpoint"] ?? "http://localhost:4318";
+var bodyCap = new RequestSizeLimitAttribute(64 * 1024);
+var levels = new Dictionary<string, LogLevel>
+{
+    ["debug"] = LogLevel.Debug, ["info"] = LogLevel.Information, ["warn"] = LogLevel.Warning, ["error"] = LogLevel.Error,
+};
 
-// Add .RequireAuthorization() once authentication is registered.
-app.MapPost("/api/logs", BrowserLogs.ReceiveAsync)
-    .WithMetadata(new RequestSizeLimitAttribute(BrowserLogs.MaxBodyBytes))
-    .RequireRateLimiting("logs");
+// Logs: what getHttpSink posts, checked and written to the application's own logger.
+app.MapPost("/api/logs", async (HttpContext http, ILoggerFactory loggers) =>
+{
+    // Beacons sent when a page is left are text/plain, so the body is read as text whatever its type.
+    using var reader = new StreamReader(http.Request.Body);
+    BrowserBatch? batch;
+    try
+    {
+        batch = JsonSerializer.Deserialize<BrowserBatch>(await reader.ReadToEndAsync(), JsonSerializerOptions.Web);
+    }
+    catch (JsonException)
+    {
+        return Results.BadRequest();
+    }
+    if (batch?.Records is not { Count: <= 100 } records)
+        return Results.BadRequest();
+
+    var logger = loggers.CreateLogger("Browser");
+    var user = http.User.Identity?.Name ?? "anonymous";
+    foreach (var record in records)
+    {
+        if (!levels.TryGetValue(record.Level ?? "", out var level) || record.Message is not { Length: <= 8000 } message)
+            continue;
+        // The browser's text is a value. The template is the server's own, so it stays constant.
+        logger.Log(level, "Browser {ClientCategory}: {ClientMessage} {ClientProperties} {TraceId} {UserId}",
+            string.Join('.', record.Category ?? []), message, record.Properties, record.TraceId, user);
+    }
+    return Results.NoContent();
+}).WithMetadata(bodyCap);
+
+// Spans: what getOtlpHttpSpanSink posts, passed on to the collector as it is.
+app.MapPost("/otlp/v1/traces", async (HttpContext http, IHttpClientFactory clients) =>
+{
+    using var reader = new StreamReader(http.Request.Body);
+    using var content = new StringContent(await reader.ReadToEndAsync(), Encoding.UTF8, "application/json");
+    using var response = await clients.CreateClient().PostAsync($"{collector}/v1/traces", content, http.RequestAborted);
+    return Results.StatusCode((int)response.StatusCode);
+}).WithMetadata(bodyCap);
 
 app.Run();
 
-public record LogBatch(Dictionary<string, JsonElement>? Context, long Dropped, List<LogEntry>? Records);
+record BrowserBatch(List<BrowserRecord>? Records);
 
-public record LogEntry(
-    double? Timestamp,
-    string? Level,
-    List<string>? Category,
-    string? Template,
-    string? Message,
-    Dictionary<string, JsonElement>? Properties,
-    string? TraceId);
+record BrowserRecord(string? Level, string[]? Category, string? Message, JsonElement? Properties, string? TraceId);
+```
 
-public static class BrowserLogs
+In the browser:
+
+```ts
+import { createLogger, createTracedFetch, getHttpSink } from "@sebesjoberg/logkit";
+import { getOtlpHttpSpanSink } from "@sebesjoberg/logkit/otlp";
+
+const spans = getOtlpHttpSpanSink({ url: "/otlp/v1/traces", resource: { "service.name": "shop-browser" } });
+
+export const logger = createLogger({ category: "app", sinks: [getHttpSink({ url: "/api/logs" })] });
+export const tracedFetch = createTracedFetch({ logger, spans });
+```
+
+A request made with `tracedFetch` that fails is then logged like this, here by the JSON console formatter, with
+the trace id of the span that reached the collector:
+
+```json
 {
-    public const int MaxBodyBytes = 256 * 1024;
-    private const int MaxRecords = 100;
-    private const int MaxStringLength = 8000;
-    private const int MaxEntries = 50;
-    private const int MaxCategoryDepth = 10;
-
-    // Deeper JSON than the sink ever sends is rejected, not cut.
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { MaxDepth = 16 };
-
-    private static readonly Dictionary<string, LogLevel> Levels = new()
-    {
-        ["debug"] = LogLevel.Debug,
-        ["info"] = LogLevel.Information,
-        ["warn"] = LogLevel.Warning,
-        ["error"] = LogLevel.Error,
-    };
-
-    public static async Task<IResult> ReceiveAsync(HttpContext http, ILoggerFactory loggers)
-    {
-        LogBatch? batch;
-        try
-        {
-            // Read without looking at the content type: beacons sent when a page is left are text/plain.
-            batch = await JsonSerializer.DeserializeAsync<LogBatch>(http.Request.Body, Json, http.RequestAborted);
-        }
-        catch (BadHttpRequestException tooLarge)
-        {
-            return Results.StatusCode(tooLarge.StatusCode);
-        }
-        catch (JsonException)
-        {
-            return Results.BadRequest(new { code = "invalid_json" });
-        }
-
-        var records = batch?.Records;
-        if (batch is null || records is null)
-            return Results.BadRequest(new { code = "invalid_batch" });
-        if (records.Count > MaxRecords)
-            return Results.BadRequest(new { code = "too_many_records" });
-        var invalid = records.FindIndex(entry => !IsValid(entry));
-        if (invalid >= 0)
-            return Results.BadRequest(new { code = "invalid_record", index = invalid });
-
-        // Who sent it comes from the server's own session, never from the body.
-        var tenant = http.User.FindFirst("tenant")?.Value ?? "unknown";
-        var userId = http.User.Identity?.Name ?? "anonymous";
-        var logger = loggers.CreateLogger("BrowserLogs");
-
-        foreach (var entry in records)
-        {
-            var fields = new Dictionary<string, object?>
-            {
-                ["Tenant"] = tenant,
-                ["UserId"] = userId,
-                ["client.template"] = Clip(entry.Template ?? entry.Message),
-                ["client.category"] = string.Join('.', entry.Category!.Take(MaxCategoryDepth).Select(Clip)),
-                ["client.timestamp"] = entry.Timestamp,
-            };
-            if (IsHex(entry.TraceId, 32))
-                fields["client.traceId"] = entry.TraceId;
-            AddClientFields(fields, batch.Context);
-            AddClientFields(fields, entry.Properties);
-
-            // The browser's text is a value. The template is the server's own, because client text must never
-            // be a format string.
-            using (logger.BeginScope(fields))
-                logger.Log(Levels[entry.Level!], "Browser log: {ClientMessage}", Clip(entry.Message));
-        }
-
-        if (batch.Dropped > 0)
-            logger.LogWarning("Browser discarded {Dropped} records for {UserId}", batch.Dropped, userId);
-        return Results.NoContent();
-    }
-
-    private static bool IsValid(LogEntry? entry) =>
-        entry is { Timestamp: >= 0, Level: not null, Category: not null, Message: not null }
-        && double.IsFinite(entry.Timestamp.Value)
-        && Levels.ContainsKey(entry.Level)
-        && entry.Category.TrueForAll(segment => segment is not null);
-
-    private static void AddClientFields(Dictionary<string, object?> fields, Dictionary<string, JsonElement>? values)
-    {
-        foreach (var (key, value) in (values ?? []).Take(MaxEntries))
-        {
-            // The prefix keeps a client field from replacing one the server set.
-            fields["client." + Clip(key)] = value.ValueKind switch
-            {
-                JsonValueKind.String => Clip(value.GetString()),
-                JsonValueKind.Number => value.GetDouble(),
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                JsonValueKind.Null => null,
-                _ => Clip(value.GetRawText()),
-            };
-        }
-    }
-
-    private static string? Clip(string? text) =>
-        text is { Length: > MaxStringLength } ? text[..MaxStringLength] : text;
-
-    private static bool IsHex(string? value, int length) =>
-        value is not null && value.Length == length && value.All(char.IsAsciiHexDigitLower);
+  "LogLevel": "Warning",
+  "Category": "Browser",
+  "Message": "Browser app: Request GET /api/orders returned 500 {\"method\":\"GET\",\"path\":\"/api/orders\",\"status\":500,\"durationMs\":47} 7d702a4a128d4f47a20a4a09dcb4b2a8 anonymous",
+  "State": {
+    "ClientCategory": "app",
+    "ClientMessage": "Request GET /api/orders returned 500",
+    "ClientProperties": "{\"method\":\"GET\",\"path\":\"/api/orders\",\"status\":500,\"durationMs\":47}",
+    "TraceId": "7d702a4a128d4f47a20a4a09dcb4b2a8",
+    "UserId": "anonymous",
+    "{OriginalFormat}": "Browser {ClientCategory}: {ClientMessage} {ClientProperties} {TraceId} {UserId}"
+  }
 }
 ```
 
-| Request                                           | Answer                                                                    |
-| ------------------------------------------------- | ------------------------------------------------------------------------- |
-| A valid batch, as JSON or as text                 | 204                                                                       |
-| A body over 256 KB                                | 413                                                                       |
-| Not JSON, or a field of the wrong type            | 400 with `{ "code": "invalid_json" }`                                     |
-| No `records`, more than 100, or an invalid record | 400 with the code `invalid_batch`, `too_many_records` or `invalid_record` |
-| More than 60 requests a minute from one caller    | 429                                                                       |
+| Request                                    | Answer                                  |
+| ------------------------------------------ | --------------------------------------- |
+| A valid batch, as JSON or as `text/plain`  | 204                                     |
+| Not JSON, not a batch, or over 100 records | 400                                     |
+| A body over 64 KiB, on either route        | 413, while the upload is still arriving |
 
-The browser's message is the value of `{ClientMessage}` in the server's own template. Its template, category,
-timestamp, properties and batch context are fields of a logging scope, all under `client.`, next to `Tenant` and
-`UserId` from `HttpContext.User`. A provider that records scopes stores them with the record; for the console,
-turn on `IncludeScopes`.
+Kestrel answers the 413 itself and logs the exception it threw. A record with an unknown level, or a message over
+8000 characters, is skipped.
 
-## What this does not do
+## Why logs and spans go different ways
 
-- Authenticate. Register your authentication, add `.RequireAuthorization()` to the endpoint, and protect it
-  against CSRF like the rest of your API. Until then every caller is `anonymous` and the tenant is `unknown`.
-- Cut nested values the way `parseLogBatch` does. An object or array property is kept as JSON text of at most
-  8000 characters, and JSON nested deeper than 16 levels is rejected.
-- Keep the span id, or forward to a log store: it writes to the logging providers you have configured.
-- Trust the browser. Do not index or build metric labels on the `client.` fields.
+A log record is text and fields, which is what `ILogger` takes, so it joins whatever logging the application
+already has. A span carries its own ids and its own start and end time, which `Activity` does not let you set
+afterwards, so it is passed to the collector as the OTLP the browser already built.
+
+The price of passing it on unchanged is that the server vouches for nothing in it: the service name and every
+attribute of a span are what the browser sent. If that matters, let the collector's `resource` processor set
+`service.name` for that pipeline. The same few lines at `/otlp/v1/logs`, with `getOtlpHttpSink` in the browser,
+would pass logs on as well, with the same price.
+
+## What this deliberately leaves out
+
+- Authentication and rate limiting. Add `.RequireAuthorization()` and `.RequireRateLimiting(...)` to both
+  routes once those are registered, and the CSRF protection the rest of your API has. `UserId` is then the
+  signed-in user.
+- The careful validation that `parseLogBatch` does in TypeScript. Nested values are not cut and keys are not
+  cleaned: `ClientProperties` is the browser's JSON as text, bounded only by the 64 KiB body cap. Do not index or
+  build metric labels on it.
+- The batch's `context`, `dropped` and the span id. Add them to the two records and to the template if you want
+  them. The wire format is in [[Backend Endpoint]].
