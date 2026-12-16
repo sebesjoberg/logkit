@@ -38,10 +38,10 @@ export const sharedOptionProperties = {
     placeholderCasing: { enum: ["PascalCase", "camelCase"] },
 } as const;
 
-const logMethods = new Set(["log", "debug", "info", "warn", "error"]);
+export const logMethods: ReadonlySet<string> = new Set(["log", "debug", "info", "warn", "error"]);
 const defaultLoggerNames = /^(?:log|logger)$|(?:Log|Logger)$/;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -74,7 +74,7 @@ export function readOptions(context: Rule.RuleContext): Required<Pick<SharedOpti
     };
 }
 
-function propertyName(member: ESTree.MemberExpression): string | undefined {
+export function propertyName(member: ESTree.MemberExpression): string | undefined {
     if (member.computed) return undefined;
     return member.property.type === "Identifier" || member.property.type === "PrivateIdentifier"
         ? member.property.name
@@ -106,7 +106,7 @@ export function toLoggerCall(
     return { node, method, template };
 }
 
-function findVariable(scope: Scope.Scope | null, name: string): Scope.Variable | undefined {
+export function findVariable(scope: Scope.Scope | null, name: string): Scope.Variable | undefined {
     for (let current = scope; current !== null; current = current.upper) {
         const variable = current.set.get(name);
         if (variable !== undefined) return variable;
@@ -114,7 +114,8 @@ function findVariable(scope: Scope.Scope | null, name: string): Scope.Variable |
     return undefined;
 }
 
-function literalText(node: ESTree.Node): string | undefined {
+/** The text of a string literal or of a template literal without `${}`. */
+export function literalText(node: ESTree.Node): string | undefined {
     if (node.type === "Literal") return typeof node.value === "string" ? node.value : undefined;
     if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
         return node.quasis[0]?.value.cooked ?? undefined;
@@ -204,4 +205,63 @@ export function toCasing(name: string, casing: PlaceholderCasing): string | unde
             ? pascal
             : pascal.replace(/^[A-Z]+(?=[A-Z][a-z]|$)|^[A-Z]/, (start) => start.toLowerCase());
     return hasCasing(converted, casing) ? converted : undefined;
+}
+
+/** The name a value gets as a placeholder: the last part of `order.id`, and none for a value that is not a name. */
+function valueName(node: ESTree.Expression): string | undefined {
+    if (node.type === "Identifier") return node.name;
+    if (node.type !== "MemberExpression" || node.computed || node.property.type !== "Identifier") return undefined;
+    if (
+        node.object.type === "Super" ||
+        (node.object.type !== "ThisExpression" && valueName(node.object) === undefined)
+    ) {
+        return undefined;
+    }
+    return node.property.name;
+}
+
+/** A piece of a message that is built at the call site: literal text, or a value. */
+export type MessagePart = string | ESTree.Expression;
+
+export function templateLiteralParts(template: ESTree.TemplateLiteral): MessagePart[] | undefined {
+    const parts: MessagePart[] = [];
+    for (const [index, quasi] of template.quasis.entries()) {
+        if (typeof quasi.value.cooked !== "string") return undefined;
+        parts.push(quasi.value.cooked);
+        const expression = template.expressions[index];
+        if (expression !== undefined) parts.push(expression);
+    }
+    return parts;
+}
+
+/**
+ * Turns text and values into the source of a constant template and of its properties object: the parts of
+ * `Saved order ${order.id}` become `"Saved order {Id}"` and `{ Id: order.id }`. There is no result when a value
+ * has no name, two values get the same name, or the text has braces of its own.
+ */
+export function toPlaceholderMessage(
+    parts: readonly MessagePart[],
+    casing: PlaceholderCasing,
+    textOf: (node: ESTree.Node) => string,
+): { template: string; properties: string | undefined } | undefined {
+    let message = "";
+    const properties: string[] = [];
+    const names = new Set<string>();
+    for (const part of parts) {
+        if (typeof part === "string") {
+            if (/[{}]/.test(part)) return undefined;
+            message += part;
+            continue;
+        }
+        const source = valueName(part);
+        const name = source === undefined ? undefined : toCasing(source, casing);
+        if (name === undefined || names.has(name)) return undefined;
+        names.add(name);
+        message += `{${name}}`;
+        properties.push(part.type === "Identifier" && part.name === name ? name : `${name}: ${textOf(part)}`);
+    }
+    return {
+        template: JSON.stringify(message),
+        properties: properties.length === 0 ? undefined : `{ ${properties.join(", ")} }`,
+    };
 }

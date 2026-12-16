@@ -4,6 +4,7 @@
     "rules": {
         "logkit/constant-template": "error",
         "logkit/placeholders-have-properties": "error",
-        "logkit/placeholder-casing": "error"
+        "logkit/placeholder-casing": "error",
+        "logkit/no-console": "error"
     }
 }
