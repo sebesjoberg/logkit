@@ -26,6 +26,7 @@ describe("parseLogBatch", () => {
         const expected = {
             ok: true,
             batch: { context: { release: "1.2.3" }, dropped: 2, records: [validRecord()] },
+            rejected: 0,
         };
 
         expect(parseLogBatch(body)).toEqual(expected);
@@ -73,19 +74,43 @@ describe("parseLogBatch", () => {
         ["a category with a non-string segment", validRecord({ category: ["app", 1] })],
         ["a message that is not a string", validRecord({ message: { text: "hi" } })],
         ["a template that is not a string", validRecord({ template: 12 })],
-    ])("rejects the batch for %s and says which record", (_name, record) => {
-        expect(parseLogBatch({ records: [validRecord(), record] })).toMatchObject({
-            ok: false,
-            error: { code: "invalid_record", index: 1 },
+    ])("leaves out %s, counts it and keeps the valid records", (_name, record) => {
+        const first = validRecord({ message: "first" });
+        const last = validRecord({ message: "last" });
+
+        expect(parseLogBatch({ records: [first, record, last] })).toEqual({
+            ok: true,
+            batch: { context: {}, dropped: 0, records: [first, last] },
+            rejected: 1,
         });
     });
 
-    it("rejects a record whose level the endpoint does not accept", () => {
-        const body = { records: [validRecord({ level: "debug" })] };
+    it("leaves out a record whose level the endpoint does not accept", () => {
+        const body = { records: [validRecord({ level: "debug" }), validRecord({ level: "warn" })] };
 
         const result = parseLogBatch(body, { allowedLevels: ["warn", "error"] });
 
-        expect(result).toMatchObject({ ok: false, error: { code: "invalid_record", index: 0 } });
+        expect(result).toMatchObject({ ok: true, batch: { records: [{ level: "warn" }] }, rejected: 1 });
+    });
+
+    it("rejects the whole batch for one invalid record when asked to, and says which record", () => {
+        const body = { records: [validRecord(), validRecord({ level: "critical" })] };
+
+        expect(parseLogBatch(body, { invalidRecords: "reject" })).toMatchObject({
+            ok: false,
+            error: { code: "invalid_record", index: 1 },
+        });
+        expect(parseLogBatch({ records: [validRecord()] }, { invalidRecords: "reject" })).toMatchObject({
+            ok: true,
+            rejected: 0,
+        });
+    });
+
+    it("still rejects a malformed envelope when invalid records are dropped", () => {
+        expect(parseLogBatch({ records: "all of them" }, { invalidRecords: "drop" })).toMatchObject({
+            ok: false,
+            error: { code: "invalid_batch" },
+        });
     });
 
     it("cuts strings, nesting, entry counts and category depth to the limits", () => {

@@ -1,5 +1,15 @@
 export { createLogger } from "./logger.js";
-export type { Category, Logger, LoggerOptions, RootLogger, SinkConfig } from "./logger.js";
+export type {
+    AsyncDisposal,
+    AsyncDisposeKey,
+    Category,
+    CategorySource,
+    Logger,
+    LoggerOptions,
+    RootLogger,
+    SinkConfig,
+} from "./logger.js";
+export type { Redact } from "./redact.js";
 export { isLogLevel, logLevels } from "./types.js";
 export type { FlushableSink, LogLevel, LogRecord, Sink } from "./types.js";
 export { getConsoleSink } from "./console-sink.js";

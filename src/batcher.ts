@@ -46,17 +46,18 @@ interface Chunk {
 interface RetryWait {
     chunk: Chunk;
     handedOff: boolean;
+    timer: ReturnType<typeof setTimeout>;
     wake: () => void;
 }
 
 // A keepalive request or beacon is refused once the browser has 64 KiB of such bodies in flight.
 const defaultMaxPayloadBytes = 60_000;
 
-// On a server the wait for more records must not keep the process alive. Browser timers are numbers.
-function unref(timer: unknown): void {
-    if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-        timer.unref();
-    }
+// On a server a wait must not keep the process alive unless a caller awaits the flush. Browser timers are numbers.
+function keepsProcessAlive(timer: unknown, keepAlive: boolean): void {
+    if (typeof timer !== "object" || timer === null) return;
+    const method: unknown = Reflect.get(timer, keepAlive ? "ref" : "unref");
+    if (typeof method === "function") method.call(timer);
 }
 
 export function createBatcher<T>(config: BatcherConfig<T>): Batcher<T> {
@@ -76,6 +77,7 @@ export function createBatcher<T>(config: BatcherConfig<T>): Batcher<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pump: Promise<void> | undefined;
     let retryWait: RetryWait | undefined;
+    let flushAwaited = false;
     let disposed = false;
 
     function clearTimer(): void {
@@ -88,9 +90,9 @@ export function createBatcher<T>(config: BatcherConfig<T>): Batcher<T> {
         if (timer !== undefined || disposed || queue.length === 0) return;
         timer = setTimeout(() => {
             timer = undefined;
-            void flush();
+            void flushQueued();
         }, flushIntervalMs);
-        unref(timer);
+        keepsProcessAlive(timer, false);
     }
 
     function serialize(size: number, reportedDrops: number): string | undefined {
@@ -134,13 +136,14 @@ export function createBatcher<T>(config: BatcherConfig<T>): Batcher<T> {
             const wait: RetryWait = {
                 chunk,
                 handedOff: false,
+                timer: setTimeout(() => wait.wake(), delay),
                 wake: () => {
-                    clearTimeout(retryTimer);
+                    clearTimeout(wait.timer);
                     retryWait = undefined;
                     resolve(wait.handedOff);
                 },
             };
-            const retryTimer = setTimeout(wait.wake, delay);
+            keepsProcessAlive(wait.timer, flushAwaited);
             retryWait = wait;
         });
     }
@@ -179,6 +182,7 @@ export function createBatcher<T>(config: BatcherConfig<T>): Batcher<T> {
             }
         } finally {
             pump = undefined;
+            flushAwaited = false;
             schedule();
         }
     }
@@ -188,10 +192,16 @@ export function createBatcher<T>(config: BatcherConfig<T>): Batcher<T> {
         return pump;
     }
 
-    function flush(): Promise<void> {
+    function flushQueued(): Promise<void> {
         clearTimer();
         flushUpTo = added;
         return start();
+    }
+
+    function flush(): Promise<void> {
+        flushAwaited = true;
+        if (retryWait !== undefined) keepsProcessAlive(retryWait.timer, true);
+        return flushQueued();
     }
 
     function add(item: T): void {

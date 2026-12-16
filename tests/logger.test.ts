@@ -17,8 +17,8 @@ function messages(records: readonly LogRecord[]): string[] {
     return records.map((record) => record.message);
 }
 
-afterEach(() => {
-    for (const logger of loggers.splice(0)) logger.dispose();
+afterEach(async () => {
+    await Promise.all(loggers.splice(0).map((logger) => logger.dispose()));
 });
 
 describe("logger", () => {
@@ -198,6 +198,7 @@ describe("sink filtering", () => {
 
 describe("sink isolation", () => {
     it("keeps a throwing sink from breaking the caller or the other sinks", () => {
+        vi.spyOn(console, "error").mockReturnValue();
         const healthy = getMemorySink();
         const logger = create({
             sinks: [
@@ -240,9 +241,9 @@ describe("sink lifecycle", () => {
         const logger = create({ sinks: [withLifecycle, { sink: Object.assign((): void => {}, { flush }) }, () => {}] });
 
         await logger.flush();
-        logger.dispose();
+        await logger.dispose();
 
-        expect(flush).toHaveBeenCalledTimes(2);
+        expect(flush).toHaveBeenCalledTimes(4);
         expect(dispose).toHaveBeenCalledTimes(1);
     });
 
@@ -257,13 +258,51 @@ describe("sink lifecycle", () => {
         await expect(logger.flush()).resolves.toBeUndefined();
     });
 
-    it("stops logging once disposed", () => {
+    it("stops logging as soon as dispose is called", async () => {
         const { logger, records } = captureLogger();
 
-        logger.dispose();
+        const disposed = logger.dispose();
         logger.info("after dispose");
+        await disposed;
 
         expect(records).toHaveLength(0);
+    });
+
+    it("delivers what a batching sink still holds before it disposes the sink", async () => {
+        const fetch = fetchReturning(204);
+        const logger = create({ sinks: [getHttpSink({ url: "/api/logs", fetch })] });
+
+        logger.warn("queued when dispose is called");
+        await logger.dispose();
+
+        expect(sentBodies(fetch)).toMatchObject([{ records: [{ message: "queued when dispose is called" }] }]);
+    });
+
+    it("flushes and disposes once however often dispose is called, also through Symbol.asyncDispose", async () => {
+        const flush = vi.fn<() => Promise<void>>(async () => {});
+        const dispose = vi.fn<() => void>();
+        const logger = create({ sinks: [Object.assign((): void => {}, { flush, dispose })] });
+
+        await logger[Symbol.asyncDispose]();
+        await logger.dispose();
+
+        expect(logger.dispose()).toBe(logger.dispose());
+        expect(flush).toHaveBeenCalledTimes(1);
+        expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("resolves dispose even when a sink's flush rejects or its dispose throws", async () => {
+        const failing = Object.assign((): void => {}, {
+            flush: async (): Promise<void> => {
+                throw new Error("backend is down");
+            },
+            dispose: (): void => {
+                throw new Error("already gone");
+            },
+        });
+        const logger = create({ sinks: [failing] });
+
+        await expect(logger.dispose()).resolves.toBeUndefined();
     });
 });
 

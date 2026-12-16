@@ -46,6 +46,10 @@
             "types": "./dist/server.d.ts",
             "import": "./dist/server.js"
         },
+        "./node": {
+            "types": "./dist/node.d.ts",
+            "import": "./dist/node.js"
+        },
         "./lint": {
             "types": "./dist/lint.d.ts",
             "import": "./dist/lint.js"
