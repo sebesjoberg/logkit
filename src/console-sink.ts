@@ -2,10 +2,11 @@ import type { LogLevel, LogRecord, Sink } from "./types.js";
 
 export interface ConsoleSinkOptions {
     /**
-     * Starts each line with the local time as `HH:MM:SS.mmm`. Default: on outside a browser, off in a browser,
-     * where developer tools show the time themselves.
+     * Starts each line with the time: `true` gives the local time as `HH:MM:SS.mmm`, `"utc"` the UTC time as
+     * `HH:MM:SS.mmmZ`, where the `Z` keeps it from being read as local. Default: `true` outside a browser, `false`
+     * in a browser, where developer tools show the time themselves.
      */
-    timestamps?: boolean;
+    timestamps?: boolean | "utc";
     /**
      * Colours the time, level and category. `"auto"` (default) colours in a browser, and in a terminal when the
      * stream is a TTY, unless `NO_COLOR` is set; `FORCE_COLOR` turns colours on without a TTY and off with `0`.
@@ -57,10 +58,13 @@ function padded(value: number, length: number): string {
     return String(value).padStart(length, "0");
 }
 
-function clockTime(timestamp: number): string {
+function clockTime(timestamp: number, utc: boolean): string {
     const date = new Date(timestamp);
-    const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map((part) => padded(part, 2)).join(":");
-    return `${time}.${padded(date.getMilliseconds(), 3)}`;
+    const parts = utc
+        ? [date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()]
+        : [date.getHours(), date.getMinutes(), date.getSeconds()];
+    const time = parts.map((part) => padded(part, 2)).join(":");
+    return `${time}.${padded(date.getMilliseconds(), 3)}${utc ? "Z" : ""}`;
 }
 
 function isPresent(part: string | undefined): part is string {
@@ -83,7 +87,8 @@ function layOut(record: LogRecord, options: ConsoleSinkOptions): unknown[] {
     const colors = options.colors ?? "auto";
     const colored = colors === "auto" ? inBrowser || terminalHasColors(record.level) : colors;
 
-    const time = (options.timestamps ?? !inBrowser) ? clockTime(record.timestamp) : undefined;
+    const timestamps = options.timestamps ?? !inBrowser;
+    const time = timestamps === false ? undefined : clockTime(record.timestamp, timestamps === "utc");
     const level = record.level.toUpperCase().padEnd(5);
     const category = record.category.length > 0 ? `[${record.category.join(".")}]` : undefined;
     const trailing = trailingArguments(record.properties);
