@@ -1,5 +1,17 @@
-import type { Rule, Scope } from "eslint";
-import type * as ESTree from "estree";
+import type {
+    CallExpression,
+    Expression,
+    Literal,
+    MemberExpression,
+    Node,
+    ObjectExpression,
+    Property,
+    RuleContext,
+    Scope,
+    Super,
+    TemplateLiteral,
+    Variable,
+} from "./types.js";
 
 export type PlaceholderCasing = "PascalCase" | "camelCase";
 
@@ -11,23 +23,23 @@ export interface SharedOptions {
 
 /** A logging call on something that is named like a logger. */
 export interface LoggerCall {
-    node: ESTree.CallExpression;
+    node: CallExpression;
     method: string;
     /** The first argument. */
-    template: ESTree.Expression;
+    template: Expression;
 }
 
 /** A template whose text is known without running the code. */
 export interface ConstantTemplate {
     value: string;
     /** The literal, when it is written in the call itself and can be edited there. */
-    literal: ESTree.Literal | ESTree.TemplateLiteral | undefined;
+    literal: Literal | TemplateLiteral | undefined;
 }
 
 export type PropertiesArgument =
     | { kind: "none" }
     | { kind: "unknown" }
-    | { kind: "object"; node: ESTree.ObjectExpression; keys: Map<string, ESTree.Property>; hasError: boolean };
+    | { kind: "object"; node: ObjectExpression; keys: Map<string, Property>; hasError: boolean };
 
 export const settingsKey = "logkit";
 
@@ -56,7 +68,7 @@ function readCasing(value: unknown): PlaceholderCasing | undefined {
 }
 
 /** Reads a rule's options object, falling back to the plugin's shared settings. */
-export function readOptions(context: Rule.RuleContext): Required<Pick<SharedOptions, "placeholderCasing">> & {
+export function readOptions(context: RuleContext): Required<Pick<SharedOptions, "placeholderCasing">> & {
     isLoggerName: (name: string) => boolean;
 } {
     const first: unknown = context.options[0];
@@ -74,14 +86,14 @@ export function readOptions(context: Rule.RuleContext): Required<Pick<SharedOpti
     };
 }
 
-export function propertyName(member: ESTree.MemberExpression): string | undefined {
+export function propertyName(member: MemberExpression): string | undefined {
     if (member.computed) return undefined;
     return member.property.type === "Identifier" || member.property.type === "PrivateIdentifier"
         ? member.property.name
         : undefined;
 }
 
-function isLogger(node: ESTree.Expression | ESTree.Super, isLoggerName: (name: string) => boolean): boolean {
+function isLogger(node: Expression | Super, isLoggerName: (name: string) => boolean): boolean {
     if (node.type === "Identifier") return isLoggerName(node.name);
     if (node.type === "MemberExpression") {
         const name = propertyName(node);
@@ -93,10 +105,7 @@ function isLogger(node: ESTree.Expression | ESTree.Super, isLoggerName: (name: s
     return false;
 }
 
-export function toLoggerCall(
-    node: ESTree.CallExpression,
-    isLoggerName: (name: string) => boolean,
-): LoggerCall | undefined {
+export function toLoggerCall(node: CallExpression, isLoggerName: (name: string) => boolean): LoggerCall | undefined {
     if (node.callee.type !== "MemberExpression") return undefined;
     const method = propertyName(node.callee);
     if (method === undefined || !logMethods.has(method)) return undefined;
@@ -106,7 +115,7 @@ export function toLoggerCall(
     return { node, method, template };
 }
 
-export function findVariable(scope: Scope.Scope | null, name: string): Scope.Variable | undefined {
+export function findVariable(scope: Scope | null, name: string): Variable | undefined {
     for (let current = scope; current !== null; current = current.upper) {
         const variable = current.set.get(name);
         if (variable !== undefined) return variable;
@@ -115,7 +124,7 @@ export function findVariable(scope: Scope.Scope | null, name: string): Scope.Var
 }
 
 /** The text of a string literal or of a template literal without `${}`. */
-export function literalText(node: ESTree.Node): string | undefined {
+export function literalText(node: Node): string | undefined {
     if (node.type === "Literal") return typeof node.value === "string" ? node.value : undefined;
     if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
         return node.quasis[0]?.value.cooked ?? undefined;
@@ -123,7 +132,7 @@ export function literalText(node: ESTree.Node): string | undefined {
     return undefined;
 }
 
-function constantText(node: ESTree.Node, context: Rule.RuleContext, followIdentifier: boolean): string | undefined {
+function constantText(node: Node, context: RuleContext, followIdentifier: boolean): string | undefined {
     const literal = literalText(node);
     if (literal !== undefined) return literal;
     if (node.type === "BinaryExpression" && node.operator === "+") {
@@ -142,17 +151,14 @@ function constantText(node: ESTree.Node, context: Rule.RuleContext, followIdenti
     return undefined;
 }
 
-export function resolveConstantTemplate(
-    node: ESTree.Expression,
-    context: Rule.RuleContext,
-): ConstantTemplate | undefined {
+export function resolveConstantTemplate(node: Expression, context: RuleContext): ConstantTemplate | undefined {
     const value = constantText(node, context, true);
     if (value === undefined) return undefined;
     const isLiteral = node.type === "Literal" || node.type === "TemplateLiteral";
     return { value, literal: isLiteral ? node : undefined };
 }
 
-function keyName(property: ESTree.Property): string | undefined {
+function keyName(property: Property): string | undefined {
     if (property.computed) return undefined;
     if (property.key.type === "Identifier") return property.key.name;
     if (
@@ -164,8 +170,8 @@ function keyName(property: ESTree.Property): string | undefined {
     return undefined;
 }
 
-function readObject(node: ESTree.ObjectExpression, hasError: boolean): PropertiesArgument {
-    const keys = new Map<string, ESTree.Property>();
+function readObject(node: ObjectExpression, hasError: boolean): PropertiesArgument {
+    const keys = new Map<string, Property>();
     for (const property of node.properties) {
         if (property.type !== "Property") return { kind: "unknown" };
         const name = keyName(property);
@@ -208,7 +214,7 @@ export function toCasing(name: string, casing: PlaceholderCasing): string | unde
 }
 
 /** The name a value gets as a placeholder: the last part of `order.id`, and none for a value that is not a name. */
-function valueName(node: ESTree.Expression): string | undefined {
+function valueName(node: Expression): string | undefined {
     if (node.type === "Identifier") return node.name;
     if (node.type !== "MemberExpression" || node.computed || node.property.type !== "Identifier") return undefined;
     if (
@@ -221,9 +227,9 @@ function valueName(node: ESTree.Expression): string | undefined {
 }
 
 /** A piece of a message that is built at the call site: literal text, or a value. */
-export type MessagePart = string | ESTree.Expression;
+export type MessagePart = string | Expression;
 
-export function templateLiteralParts(template: ESTree.TemplateLiteral): MessagePart[] | undefined {
+export function templateLiteralParts(template: TemplateLiteral): MessagePart[] | undefined {
     const parts: MessagePart[] = [];
     for (const [index, quasi] of template.quasis.entries()) {
         if (typeof quasi.value.cooked !== "string") return undefined;
@@ -242,7 +248,7 @@ export function templateLiteralParts(template: ESTree.TemplateLiteral): MessageP
 export function toPlaceholderMessage(
     parts: readonly MessagePart[],
     casing: PlaceholderCasing,
-    textOf: (node: ESTree.Node) => string,
+    textOf: (node: Node) => string,
 ): { template: string; properties: string | undefined } | undefined {
     let message = "";
     const properties: string[] = [];

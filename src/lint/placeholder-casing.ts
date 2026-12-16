@@ -1,5 +1,4 @@
-import type { Rule } from "eslint";
-import type * as ESTree from "estree";
+import type { Fix, Literal, Node, Rule, RuleFixer, TemplateLiteral } from "./types.js";
 import { parsePlaceholders } from "../template.js";
 import type { Placeholder } from "../template.js";
 import {
@@ -18,9 +17,9 @@ import type { PropertiesArgument } from "./shared.js";
  * are used only when the source holds the same placeholders as the value.
  */
 function placeholdersInSource(
-    literal: ESTree.Literal | ESTree.TemplateLiteral,
+    literal: Literal | TemplateLiteral,
     names: readonly string[],
-    textOf: (node: ESTree.Node) => string,
+    textOf: (node: Node) => string,
 ): { placeholders: Placeholder[]; offset: number } | undefined {
     if (literal.range === undefined) return undefined;
     const placeholders = parsePlaceholders(textOf(literal));
@@ -35,7 +34,7 @@ function canRenameKey(properties: PropertiesArgument, from: string, to: string):
     return properties.keys.get(from)?.key.type === "Identifier";
 }
 
-export const placeholderCasing: Rule.RuleModule = {
+export const placeholderCasing: Rule = {
     meta: {
         type: "suggestion",
         docs: {
@@ -57,7 +56,7 @@ export const placeholderCasing: Rule.RuleModule = {
     create(context) {
         const options = readOptions(context);
         const casing = options.placeholderCasing;
-        const textOf = (node: ESTree.Node): string => context.sourceCode.getText(node);
+        const textOf = (node: Node): string => context.sourceCode.getText(node);
         return {
             CallExpression(node) {
                 const call = toLoggerCall(node, options.isLoggerName);
@@ -88,8 +87,8 @@ export const placeholderCasing: Rule.RuleModule = {
                 }
 
                 // Every report carries the renames of the whole call, so one pass of --fix settles it.
-                function fixAll(fixer: Rule.RuleFixer): Rule.Fix[] {
-                    const fixes: Rule.Fix[] = [];
+                function fixAll(fixer: RuleFixer): Fix[] {
+                    const fixes: Fix[] = [];
                     if (source === undefined || properties.kind !== "object") return fixes;
                     for (const [name, renamed] of renames) {
                         const property = properties.keys.get(name);

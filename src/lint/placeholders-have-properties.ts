@@ -1,4 +1,4 @@
-import type { Rule } from "eslint";
+import type { Rule } from "./types.js";
 import { parsePlaceholders } from "../template.js";
 import {
     findProperties,
@@ -8,7 +8,7 @@ import {
     toLoggerCall,
 } from "./shared.js";
 
-export const placeholdersHaveProperties: Rule.RuleModule = {
+export const placeholdersHaveProperties: Rule = {
     meta: {
         type: "problem",
         docs: {

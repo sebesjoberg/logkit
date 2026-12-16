@@ -4,8 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint, RuleTester } from "eslint";
-import { describe, expect, it } from "vitest";
-import { configs, meta, rules } from "../src/lint.js";
+import type { Linter, Rule, Scope } from "eslint";
+import type { SimpleCallExpression } from "estree";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { configs, meta, plugin, rules } from "../src/lint.js";
+import type { CallExpression, Scope as LocalScope } from "../src/lint/types.js";
 import { renderTemplate } from "../src/render.js";
 import { parsePlaceholders } from "../src/template.js";
 
@@ -324,6 +327,15 @@ describe("lint plugin", () => {
         const manifest: unknown = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
         expect(manifest).toMatchObject({ version: meta.version });
+    });
+
+    it("has its own types, which ESLint's plugin, config and rule types accept", () => {
+        expectTypeOf(plugin).toExtend<ESLint.Plugin>();
+        expectTypeOf(configs.recommended).toExtend<Linter.Config>();
+        expectTypeOf(rules).toExtend<Record<string, Rule.RuleModule>>();
+        // The rules read nodes and scopes through local types, which ESTree's nodes and ESLint's scopes must fit.
+        expectTypeOf<SimpleCallExpression>().toExtend<CallExpression>();
+        expectTypeOf<Scope.Scope>().toExtend<LocalScope>();
     });
 
     it("reports each rule once, in file order, on the fixture under ESLint with the recommended flat config", async () => {

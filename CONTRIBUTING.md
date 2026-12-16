@@ -22,7 +22,7 @@ when the container is created.
 | `npm run build`         | Compile to `dist`.                                                                   |
 | `npm run lint`          | Build, then run oxlint (with the package's own rules) and the format check.          |
 | `npm run lint:fix`      | Build, then apply every automatic lint fix and format.                               |
-| `npm run typecheck`     | Build, then type-check the sources, the tests and two consumer fixtures.             |
+| `npm run typecheck`     | Build, then type-check the sources, the tests and three consumer fixtures.           |
 | `npm test`              | Build, then run the unit tests in a browser-like environment and in Node.            |
 | `npm run check:package` | Pack the package, then check the tarball with publint and Are the types wrong.       |
 | `npm run size`          | Build, then fail if an entry point, minified and gzipped, is over its budget.        |

@@ -113,12 +113,13 @@ export default [logkit.configs.recommended];
 ```
 
 `configs.recommended` registers the plugin as `logkit` and sets the four rules to `"error"`. The module also
-exports `rules`, `meta`, `plugin` (the same object as the default export) and the types `SharedOptions` and
-`PlaceholderCasing`.
+exports `rules`, `meta`, `plugin` (the same object as the default export) and the types `SharedOptions`,
+`PlaceholderCasing`, `LintPlugin`, `LintRule` and `LintConfig`. ESLint's types accept the plugin and the config.
 
 ## oxlint
 
-oxlint loads the plugin through its JS plugin support, which is in alpha.
+oxlint loads the plugin through its JS plugin support, which is in alpha. The plugin's types import nothing from
+ESLint, so a project with only oxlint needs no ESLint installed, also with `skipLibCheck` off.
 
 ```json
 {

@@ -1,5 +1,4 @@
-import type { Rule, Scope } from "eslint";
-import type * as ESTree from "estree";
+import type { CallExpression, Definition, Expression, Fix, Node, Rule, RuleFixer, Scope } from "./types.js";
 import {
     findVariable,
     isRecord,
@@ -23,14 +22,14 @@ function readStrings(value: unknown): string[] | undefined {
 }
 
 // A function or a class named `log` is not a logger, and a call on it would not be a logging call.
-function holdsValue(definition: Scope.Definition): boolean {
+function holdsValue(definition: Definition): boolean {
     if (definition.type === "ImportBinding" || definition.type === "Parameter") return true;
     if (definition.type !== "Variable") return false;
     const kind = definition.node.init?.type;
     return kind !== "FunctionExpression" && kind !== "ArrowFunctionExpression" && kind !== "ClassExpression";
 }
 
-function findLogger(scope: Scope.Scope, candidates: readonly string[]): string | undefined {
+function findLogger(scope: Scope, candidates: readonly string[]): string | undefined {
     return candidates.find((name) => {
         const definitions = findVariable(scope, name)?.defs ?? [];
         return definitions.length > 0 && definitions.every(holdsValue);
@@ -44,12 +43,12 @@ interface Replacement {
 }
 
 function replace(
-    call: ESTree.CallExpression,
+    call: CallExpression,
     method: string,
     casing: PlaceholderCasing,
-    textOf: (node: ESTree.Node) => string,
+    textOf: (node: Node) => string,
 ): Replacement | undefined {
-    const values: ESTree.Expression[] = [];
+    const values: Expression[] = [];
     for (const argument of call.arguments) {
         if (argument.type === "SpreadElement") return undefined;
         values.push(argument);
@@ -78,7 +77,7 @@ function replace(
     return { kind: "suggestion", arguments: converted.filter((part) => part !== undefined).join(", ") };
 }
 
-export const noConsole: Rule.RuleModule = {
+export const noConsole: Rule = {
     meta: {
         type: "suggestion",
         docs: {
@@ -110,7 +109,7 @@ export const noConsole: Rule.RuleModule = {
         const reported = new Set((readStrings(own.methods) ?? defaultMethods).filter((name) => !allowed.has(name)));
         const loggers = typeof own.logger === "string" ? [own.logger] : defaultLoggers;
         const casing = readOptions(context).placeholderCasing;
-        const textOf = (node: ESTree.Node): string => context.sourceCode.getText(node);
+        const textOf = (node: Node): string => context.sourceCode.getText(node);
         return {
             CallExpression(node) {
                 const { callee } = node;
@@ -130,7 +129,7 @@ export const noConsole: Rule.RuleModule = {
                 }
                 // The logger's log() is an alias of info(), kept for this move; info says what the level is.
                 const loggerMethod = method === "log" ? "info" : method;
-                const rewrite = (fixer: Rule.RuleFixer): Rule.Fix =>
+                const rewrite = (fixer: RuleFixer): Fix =>
                     fixer.replaceText(node, `${logger}.${loggerMethod}(${replacement.arguments})`);
                 context.report({
                     node: callee,
