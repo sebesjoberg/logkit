@@ -1,3 +1,4 @@
+import { reportSpanSinkErrorToConsole } from "./console-sink.js";
 import { containRejection } from "./types.js";
 import type { SpanAttributeValue, SpanRecord, SpanSink } from "./types.js";
 
@@ -123,12 +124,32 @@ function errorType(error: unknown): string {
     return error instanceof Error ? error.name : "_OTHER";
 }
 
-function emit(sink: SpanSink, span: SpanRecord): void {
+const reportedSinks = new WeakSet<SpanSink>();
+
+// A span sink that fails must not fail the request or the work the span describes, so its first failure is
+// reported and the later ones are not.
+function reportOnce(sink: SpanSink, error: unknown, logger: TracedFetchOptions["logger"]): void {
+    if (reportedSinks.has(sink)) return;
+    reportedSinks.add(sink);
+    try {
+        if (logger === undefined) reportSpanSinkErrorToConsole(error);
+        else {
+            logger.warn("A span sink failed, and its later failures are not reported: {reason}", {
+                reason: error instanceof Error ? error.message : String(error),
+                error,
+            });
+        }
+    } catch {
+        // Reporting a failure must not become a failure of the caller.
+    }
+}
+
+function emit(sink: SpanSink, span: SpanRecord, logger?: TracedFetchOptions["logger"]): void {
     try {
         // An `async` function is assignable to `SpanSink`, so what it returns may be a promise that rejects.
-        containRejection(sink(span), () => {});
-    } catch {
-        // A span sink that throws must not fail the request or the work the span describes.
+        containRejection(sink(span), (error) => reportOnce(sink, error, logger));
+    } catch (error) {
+        reportOnce(sink, error, logger);
     }
 }
 
@@ -164,7 +185,7 @@ function startClientSpan(
         } catch {
             name = undefined;
         }
-        emit(sink, {
+        const span: SpanRecord = {
             traceId: context.traceId,
             spanId: context.spanId,
             ...(parentSpanId === undefined ? {} : { parentSpanId }),
@@ -174,7 +195,8 @@ function startClientSpan(
             endTime: startTime + durationMs,
             status: failure === undefined ? "unset" : "error",
             attributes,
-        });
+        };
+        emit(sink, span, options.logger);
     };
 }
 

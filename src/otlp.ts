@@ -1,11 +1,13 @@
-import { toOtlpLogs, toOtlpTraces } from "./otlp-mapping.js";
+import { toOtlpLogs, toOtlpTraces, withoutTrailingSlashes } from "./otlp-mapping.js";
 import type { OtlpAttributeValue } from "./otlp-mapping.js";
 import type { BatchOptions } from "./batcher.js";
 import { resolveContext, toWireRecord, toWireSpan } from "./serialize.js";
 import type { SerializeLimits } from "./serialize.js";
+import { getHttpSink } from "./http-sink.js";
 import { createBatchingSink } from "./sink.js";
 import type { BatchingSink } from "./sink.js";
-import { createFetchTransport } from "./transport.js";
+import { getHttpSpanSink } from "./span-sink.js";
+import { createFetchTransport, withFetchableUrl } from "./transport.js";
 import type { TransportOptions } from "./transport.js";
 import type { SpanRecord, WireRecord } from "./types.js";
 
@@ -68,7 +70,7 @@ function droppedNotice(dropped: number, timestamp: number): WireRecord {
  * without the OpenTelemetry SDK.
  */
 export function getOtlpHttpSink(options: OtlpHttpSinkOptions): BatchingSink {
-    return createBatchingSink<WireRecord>({
+    const sink = createBatchingSink<WireRecord>({
         ...options,
         ...createFetchTransport({ ...options, beaconAsJson: true }),
         map: (record) => toWireRecord(record, options.limits),
@@ -78,6 +80,7 @@ export function getOtlpHttpSink(options: OtlpHttpSinkOptions): BatchingSink {
             return JSON.stringify(toOtlpLogs(all, options.resource, { attributes }));
         },
     });
+    return withFetchableUrl(sink, options);
 }
 
 /**
@@ -85,11 +88,74 @@ export function getOtlpHttpSink(options: OtlpHttpSinkOptions): BatchingSink {
  * OpenTelemetry SDK. Spans the sink had to discard are not reported.
  */
 export function getOtlpHttpSpanSink(options: OtlpHttpSpanSinkOptions): BatchingSink<SpanRecord> {
-    return createBatchingSink<SpanRecord, SpanRecord>({
+    const sink = createBatchingSink<SpanRecord, SpanRecord>({
         ...options,
         ...createFetchTransport({ ...options, beaconAsJson: true }),
         map: toWireSpan,
         serialize: (spans) =>
             JSON.stringify(toOtlpTraces(spans, options.resource, { attributes: contextAttributes(options.context) })),
     });
+    return withFetchableUrl(sink, options);
+}
+
+export interface AppSinksOptions {
+    /** The `service.name` of what the server sends. What the browser sends is named by the relay. */
+    serviceName: string;
+    /**
+     * The collector's OTLP/HTTP base URL, such as `http://collector:4318`. Called on a server only, so it can
+     * read an environment variable. When it returns `undefined`, the server sends nothing.
+     */
+    otlpEndpoint: () => string | undefined;
+    /** Headers for the collector, such as its credentials. Called on a server only, for every request. */
+    otlpHeaders?: () => Record<string, string>;
+    /** Where the browser posts its batches: the route of `createRelayHandler`. Default `"/api/logkit"`. */
+    relayUrl?: string;
+}
+
+export interface AppSinks {
+    /** For the `sinks` of `createLogger`. */
+    logs: BatchingSink;
+    /** For the `spans` of `createTracedFetch` and `withSpan`. */
+    spans: BatchingSink<SpanRecord>;
+    /** Sends what both sinks hold and resolves when it is delivered or discarded. Never rejects. */
+    flush(): Promise<void>;
+}
+
+function discard(): void {}
+
+async function nothingToFlush(): Promise<void> {}
+
+/**
+ * The sinks of an application whose modules run in the browser and on its own server, for one `log.ts` that
+ * both sides import. In a browser they post to the application's relay route, which stamps who the user is and
+ * forwards to the collector. On a server they send OTLP straight to the collector.
+ */
+export function getAppSinks(options: AppSinksOptions): AppSinks {
+    let logs: BatchingSink;
+    let spans: BatchingSink<SpanRecord>;
+    // Only a page has a document. Deno started with --location has a location on a server.
+    if (typeof document === "undefined") {
+        const configured = options.otlpEndpoint();
+        const endpoint = configured === undefined ? undefined : withoutTrailingSlashes(configured);
+        const settings = { resource: { "service.name": options.serviceName }, headers: options.otlpHeaders };
+        logs =
+            endpoint === undefined
+                ? Object.assign(discard, { flush: nothingToFlush, dispose: discard })
+                : getOtlpHttpSink({ ...settings, url: `${endpoint}/v1/logs` });
+        spans =
+            endpoint === undefined
+                ? Object.assign(discard, { flush: nothingToFlush, dispose: discard })
+                : getOtlpHttpSpanSink({ ...settings, url: `${endpoint}/v1/traces` });
+    } else {
+        const url = options.relayUrl ?? "/api/logkit";
+        logs = getHttpSink({ url });
+        spans = getHttpSpanSink({ url });
+    }
+    return {
+        logs,
+        spans,
+        flush: async () => {
+            await Promise.all([logs.flush(), spans.flush()]);
+        },
+    };
 }

@@ -132,3 +132,14 @@ export function reportSinkErrorToConsole(error: unknown, record: LogRecord): voi
         error,
     );
 }
+
+/** What a traced fetch without a logger, and `withSpan`, do with the first failure of a span sink. */
+export function reportSpanSinkErrorToConsole(error: unknown): void {
+    if (typeof console === "undefined") return;
+    console.error("logkit: a span sink threw. Later failures of this sink are not reported.", error);
+}
+
+/** How `toNodeHandler` says why it answered 500 to a request it could not pass on. */
+export function reportAdapterErrorToConsole(message: string): void {
+    if (typeof console !== "undefined") console.error(message);
+}

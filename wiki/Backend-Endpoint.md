@@ -39,7 +39,127 @@ Everything in a batch comes from a browser you do not control.
 6. Do not use client fields as metric labels or index keys, except `level`.
 7. Answer 204, then forward to your log store.
 
-## In Node
+## The relay handler
+
+`createRelayHandler` is an endpoint that follows these rules for you. It takes a web `Request` and returns a
+`Response`, and it accepts both log batches and the span batches described under [Spans](#spans), at one URL:
+
+```ts
+import { createRelayHandler } from "@sebesjoberg/logkit/server";
+
+export const relay = createRelayHandler({
+  otlpEndpoint: process.env.OTLP_ENDPOINT ?? "http://localhost:4318",
+  resource: { "service.name": "shop-browser" },
+  identify: async (request) => {
+    const session = await readSession(request);
+    return session && { "user.id": session.userId, tenant: session.tenant };
+  },
+  onError: (error) => console.error("Could not forward browser telemetry", error),
+});
+```
+
+`readSession` is your own. `identify` must return a plain object of attributes to let a request in: anything else
+that is not a `Response` refuses it with 401, which is what `session && { ... }` does for a caller without a
+session. An open endpoint says so with `identify: () => ({})`. Mounting `relay` is one line; see the recipes for
+[[Next.js|Recipe Next.js]], [[TanStack Start|Recipe TanStack Start]], [[Hono|Recipe Hono]],
+[[Express|Recipe Express]] and [[Fastify|Recipe Fastify]].
+
+| Request                                                | Answer                                           |
+| ------------------------------------------------------ | ------------------------------------------------ |
+| A valid batch, as `application/json` or `text/plain`   | 204                                              |
+| Not `POST`                                             | 405                                              |
+| Another content type, or none                          | 415                                              |
+| `identify` returns nothing, `null` or `false`          | 401, before the body is read                     |
+| `identify` returns a `Response`                        | that response, such as a 429 from a rate limiter |
+| A body over `maxBodyBytes`, with or without its length | 413, while the upload is still arriving          |
+| Not JSON, not a batch, or too many records             | 400 with `{ code, message }`                     |
+
+| Option         | Default  | Meaning                                                                                 |
+| -------------- | -------- | --------------------------------------------------------------------------------------- |
+| `identify`     | required | `(request) =>` the attributes the server vouches for. Return `{}` for an open endpoint. |
+| `otlpEndpoint` | none     | The collector's base URL. `/v1/logs` or `/v1/traces` is added.                          |
+| `resource`     | required | With `otlpEndpoint`: resource attributes, such as `service.name`.                       |
+| `headers`      | none     | `() =>` headers for the collector, such as its credentials. May be async.               |
+| `timeoutMs`    | 10000    | How long the collector gets to answer.                                                  |
+| `fetch`        | global   | Replaces `fetch` for the request to the collector.                                      |
+| `onLogs`       | none     | `(batch, info) =>` receives a validated log batch instead of the collector.             |
+| `onSpans`      | none     | `(batch, info) =>` receives a validated span batch instead of the collector.            |
+| `limits`       | defaults | `{ logs, spans }`: the limits of `parseLogBatch` and `parseSpanBatch`, below.           |
+| `maxBodyBytes` | 65536    | Largest body. The sinks stay under 60000.                                               |
+| `onError`      | none     | `(error, request) =>` called when a delivery fails or `identify` throws.                |
+| `waitUntil`    | none     | `(promise) =>` keeps a serverless invocation alive until the delivery is done.          |
+
+What it guarantees without configuration:
+
+- Identity comes from `identify` alone. Its attributes are set on every record and span, and a field of the same
+  name in the batch does not replace them: record properties arrive as `client.<name>`, and a span attribute
+  with a stamped name is left out.
+- The resource is yours. Nothing in a batch can set a resource attribute.
+- The browser's text is never used as a template.
+
+**What is counted.** When the browser reports records it had to drop, or the relay leaves invalid ones out, the
+counts are forwarded as one `warn` record in the category `logkit.relay`: "Browser dropped 3 logs and the relay
+rejected 1", with `dropped`, `rejected` and `kind` as attributes.
+
+**When the collector is slow or down.** The relay answers 204 as soon as the batch is valid and forwards
+afterwards, so a page never waits for the collector. If the collector cannot be reached, answers with an error
+or takes longer than `timeoutMs`, the batch is lost and `onError` is called; nothing is retried, because the
+browser has already been told the batch arrived. Pass `onError`: without it a failing collector is silent.
+
+**On a serverless platform** an invocation may be stopped once it has answered, which would cut the forward
+short. `waitUntil` receives the promise of the delivery, which never rejects: pass `after` from `next/server`, or
+`waitUntil` from `@vercel/functions`. On Cloudflare Workers the function lives on the execution context of each
+request, so pass that as the handler's second argument instead: `relay(request, ctx)`. Where there is neither,
+collect the promise and await it before returning:
+
+```ts
+export async function handle(request: Request): Promise<Response> {
+  const deliveries: Promise<unknown>[] = [];
+  const response = await relay(request, { waitUntil: (delivery: Promise<unknown>) => deliveries.push(delivery) });
+  await Promise.all(deliveries);
+  return response;
+}
+```
+
+**Into your own logger or store instead.** Leave `otlpEndpoint` out and take the batches yourself. `info` holds
+the `attributes` from `identify`, the number of `rejected` records and the `request`:
+
+```ts
+import { createLogger, getConsoleSink } from "@sebesjoberg/logkit";
+import { createRelayHandler } from "@sebesjoberg/logkit/server";
+
+const browserLog = createLogger({ category: "browser", sinks: [getConsoleSink()] });
+
+export const relayToLogger = createRelayHandler({
+  identify: () => ({}),
+  onLogs: (batch, info) => {
+    for (const record of batch.records) {
+      // The browser's text is a property. The template is the server's own, so it stays constant.
+      browserLog[record.level]("Browser {ClientCategory}: {ClientMessage}", {
+        ClientCategory: record.category.join("."),
+        ClientMessage: record.message,
+        ClientProperties: record.properties,
+        TraceId: record.traceId,
+        ...info.attributes,
+      });
+    }
+  },
+});
+```
+
+A span batch sent to this handler is answered 400, because it has no `onSpans` and no collector. With
+`otlpEndpoint` and one callback, the callback takes its kind and the collector the other.
+
+**In Node's own `http`, Express and Fastify,** wrap the handler with `toNodeHandler` from
+`@sebesjoberg/logkit/node`. It passes the body on as an unread stream, so mount it before any body parser: behind
+one, a request whose body has already been read is answered 500 at once, with the reason in the answer and on the
+console. It reads the body only as fast as the handler does. After a request it refused, it takes at most 64 KiB
+more off the wire and closes the connection a second later if the upload is still going. It answers 400 or 405
+to a request it cannot represent, and never leaves one unanswered.
+
+## The building blocks
+
+The handler is made of exported functions. Use them when you need a different flow.
 
 ```ts
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -205,6 +325,7 @@ ASCII control characters are removed from the name and from attribute keys.
 
 `WireBatch`, `WireRecord`, `JsonValue`, `JsonObject` and `LogLevel` are exported from `@sebesjoberg/logkit` and
 from `@sebesjoberg/logkit/server`. `ParseLimits`, `ParseResult`, `ParseError`, `ParseErrorCode`,
-`RelayOtlpOptions` and the OTLP types are exported from `@sebesjoberg/logkit/server`. For spans,
+`RelayOtlpOptions`, `RelayHandlerOptions`, `RelayHandler`, `RelayIdentity`, `RelayBatchInfo` and the OTLP types are
+exported from `@sebesjoberg/logkit/server`. For spans,
 `WireSpanBatch`, `SpanRecord`, `SpanKind`, `SpanStatus` and `SpanAttributeValue` are exported from both entry
 points, and `SpanParseLimits` and `SpanParseResult` from `@sebesjoberg/logkit/server`.

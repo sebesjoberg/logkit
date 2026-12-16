@@ -188,3 +188,10 @@ export function toOtlpTraces(
         ],
     };
 }
+
+/** A base URL without the slashes at its end, so that a path can be appended with one. */
+export function withoutTrailingSlashes(url: string): string {
+    let end = url.length;
+    while (end > 0 && url[end - 1] === "/") end--;
+    return url.slice(0, end);
+}

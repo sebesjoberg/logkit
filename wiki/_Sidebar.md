@@ -7,13 +7,15 @@
 - [[Writing a Sink]]
 - [[Context and Redaction]]
 - [[Tracing]]
+- [[Server and Client Apps]]
 
 **Recipes**
 
-- [[Express|Recipe Express]]
-- [[Hono|Recipe Hono]]
-- [[Fastify|Recipe Fastify]]
 - [[Next.js|Recipe Next.js]]
+- [[TanStack Start|Recipe TanStack Start]]
+- [[Hono|Recipe Hono]]
+- [[Express|Recipe Express]]
+- [[Fastify|Recipe Fastify]]
 - [[ASP.NET Core|Recipe ASP.NET Core]]
 
 **Reference**

@@ -23,6 +23,21 @@ that point is lost. To deliver it, `await logger.dispose()` (or `await logger.fl
 exits: while that promise is pending, the retry wait does keep the process alive, until the batch is delivered
 or its attempts are used up.
 
+## A relative URL on a server
+
+A sink with a URL such as `/api/logs` works in a page, which resolves it against its own address. On a server
+there is nothing to resolve it against. This happens when a module written for the browser is also evaluated on
+the server, as a client component is while it is rendered there.
+
+The sink then sends nothing and retries nothing. Its first record throws an error that says so, which the logger
+reports like any sink failure: to `onSinkError`, or once to the console. Every record written to that sink on the
+server is discarded at once, and `flush()` returns immediately. A span sink behaves the same: `createTracedFetch`
+reports its error once, as a warning to its `logger`, or to the console when it has none, as `withSpan` does.
+
+To log from both sides, use `getAppSinks`, which picks the destination by where it runs; see
+[[Server and Client Apps]]. Otherwise give the sink an absolute URL on the server, or leave it out there. A sink
+with an absolute URL, or with a `fetch` of your own, is not affected.
+
 "Browser" means a page. A web worker has no `document`, so the console sink and the page-leave row behave as on
 a server there.
 

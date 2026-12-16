@@ -21,6 +21,7 @@ compatible addition does the job.
   format span batches are posted in.
 - `sampled`.
 - The `@sebesjoberg/logkit/node` entry point.
+- `createRelayHandler`, `toNodeHandler` and `getAppSinks`, which are new: their options may be renamed or added to.
 - The lint rules: new reports can appear in a minor version, so pin the version if lint failures must not surprise
   you.
 - The default console layout. Use the `format` option if tools read it.
