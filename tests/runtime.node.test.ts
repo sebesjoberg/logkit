@@ -60,4 +60,21 @@ describe("the built package in plain Node", () => {
     it("lets the process exit while a batching sink still waits for its flush interval", () => {
         expect(runFixture("node-exit.mjs")).toContain("end of script");
     });
+
+    it("lets the process exit while a batch waits to be retried against an unreachable backend", () => {
+        const startedAt = Date.now();
+
+        expect(runFixture("node-exit-retry.mjs")).toContain("end of script");
+        expect(Date.now() - startedAt).toBeLessThan(10_000);
+    });
+
+    it("keeps the process alive through the retries of a flush that is awaited", () => {
+        expect(runFixture("node-flush-retry.mjs")).toContain("disposed after the last attempt");
+    });
+
+    it("carries the trace id of the request through the node entry's log context", () => {
+        expect(JSON.parse(runFixture("node-context.mjs"))).toEqual([
+            { traceId: "0af7651916cd43dd8448eb211c80319c", spanId: "b7ad6b7169203331", Path: "/orders" },
+        ]);
+    });
 });
