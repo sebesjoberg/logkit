@@ -2,10 +2,11 @@ import type { ESLint, Linter, Rule } from "eslint";
 import { constantTemplate } from "./lint/constant-template.js";
 import { placeholderCasing } from "./lint/placeholder-casing.js";
 import { placeholdersHaveProperties } from "./lint/placeholders-have-properties.js";
+import { version } from "./version.js";
 
 export type { PlaceholderCasing, SharedOptions } from "./lint/shared.js";
 
-export const meta = { name: "logkit", version: "0.1.0" };
+export const meta = { name: "logkit", version };
 
 export const rules: Record<string, Rule.RuleModule> = {
     "constant-template": constantTemplate,

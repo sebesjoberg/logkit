@@ -82,12 +82,19 @@ compiled and type-checked with TypeScript 7.
 
 ### Releasing
 
-1. Set the new `version` in `package.json` and in `meta` in `src/lint.ts`, and merge that to `main`.
-2. Push a tag `vX.Y.Z` that matches the version.
-3. The `Publish` workflow runs the checks and publishes to npm with trusted publishing, with provenance.
+1. In the Actions tab, run **Prepare release** and pick `patch`, `minor` or `major`. It raises the version and
+   opens a pull request `Release vX.Y.Z` with the notes since the previous release.
+2. Review and merge the pull request.
+3. The **Release** workflow then publishes to npm with trusted publishing, tags `vX.Y.Z` and creates the GitHub
+   release. It can also be run by hand from the Actions tab, and a run that finds nothing to do does nothing.
+4. To prepare a release by hand instead, run `npm version <patch|minor|major> --no-git-tag-version` on a branch
+   and open the pull request yourself.
+
+Versions follow semantic versioning. While the version is `0.x`, a breaking change raises the minor and
+everything else the patch. From 1.0, a breaking change raises the major, a feature the minor and a fix the patch.
 
 The first version is published by hand with `npm publish --access public`: a trusted publisher can only be set up
-for a package that already exists on npm.
+for a package that already exists on npm. The next Release run then only adds the missing tag and release.
 
 ## License
 

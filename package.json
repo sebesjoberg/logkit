@@ -64,7 +64,8 @@
         "typecheck": "npm run build && tsc -p tsconfig.json && tsc -p tsconfig.server.json && tsc -p tests/types/node-consumer && tsc -p tests/types/dom-consumer",
         "prepack": "npm run build",
         "pretest": "npm run build",
-        "prelint": "npm run build"
+        "prelint": "npm run build",
+        "version": "node scripts/sync-version.mjs"
     },
     "devDependencies": {
         "@types/estree": "^1.0.11",
