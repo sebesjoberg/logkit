@@ -22,7 +22,7 @@ for (const [subpath, target] of Object.entries(manifest.exports)) {
     assert.ok(Object.keys(entries[subpath]).length > 0, `${subpath} exports nothing`);
 }
 
-const { createLogger, getConsoleSink, getHttpSink, getMemorySink } = entries["."];
+const { createLogger, createTracedFetch, getConsoleSink, getHttpSink, getHttpSpanSink, getMemorySink } = entries["."];
 
 const bodies = [];
 const server = createServer((request, response) => {
@@ -44,10 +44,19 @@ const logger = createLogger({
 logger.child("orders").warn("Order {OrderId} is late", { OrderId: 7 });
 await logger.flush();
 logger.dispose();
+
+const spans = getHttpSpanSink({ url });
+const tracedFetch = createTracedFetch({ spans, propagateTo: () => true });
+await tracedFetch(`${url}?token=secret`, { method: "POST", body: "{}" });
+await spans.flush();
+spans.dispose();
 await new Promise((done) => server.close(done));
 
 assert.equal(memory.records.length, 1, "the memory sink kept one record");
-assert.equal(bodies.length, 1, "the HTTP sink sent one request");
+assert.equal(bodies.length, 3, "the HTTP sink, the traced fetch and the span sink each sent one request");
+const batch = entries["./server"].parseSpanBatch(bodies[2]);
+assert.ok(batch.ok && batch.batch.spans.length === 1 && batch.rejected === 0, "the span batch is valid");
+assert.equal(batch.batch.spans[0].attributes["url.full"], url, "the span has the URL without its query string");
 assert.match(bodies[0], /Order \{OrderId\} is late/, "the request body carries the template");
 assert.match(bodies[0], /"OrderId":7/, "the request body carries the property");
 

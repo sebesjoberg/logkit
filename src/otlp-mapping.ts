@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue, LogLevel, WireRecord } from "./types.js";
+import type { JsonObject, JsonValue, LogLevel, SpanKind, SpanRecord, SpanStatus, WireRecord } from "./types.js";
 
 export type OtlpAttributeValue = string | number | boolean;
 
@@ -39,6 +39,38 @@ export interface OtlpLogsRequest {
     }[];
 }
 
+export interface OtlpSpan {
+    traceId: string;
+    spanId: string;
+    parentSpanId?: string;
+    name: string;
+    /** `SpanKind` as its number: 1 internal, 3 client. */
+    kind: number;
+    startTimeUnixNano: string;
+    endTimeUnixNano: string;
+    attributes: OtlpKeyValue[];
+    /** `StatusCode` as its number: 1 ok, 2 error. Left out when the status is unset. */
+    status?: { code: number };
+}
+
+export interface OtlpScopeSpans {
+    scope: { name: string };
+    spans: OtlpSpan[];
+}
+
+/** The body of an OTLP/HTTP JSON `POST /v1/traces` request. */
+export interface OtlpTracesRequest {
+    resourceSpans: {
+        resource: { attributes: OtlpKeyValue[] };
+        scopeSpans: OtlpScopeSpans[];
+    }[];
+}
+
+export interface OtlpTraceMappingOptions {
+    /** Attributes set on every span after its own, so they win over a span attribute of the same name. */
+    attributes?: Record<string, OtlpAttributeValue>;
+}
+
 export interface OtlpMappingOptions {
     /** Prefix for every attribute that comes from a record's properties, such as `"client."`. Default none. */
     propertyPrefix?: string;
@@ -52,6 +84,16 @@ const severities: Record<LogLevel, { number: number; text: string }> = {
     warn: { number: 13, text: "WARN" },
     error: { number: 17, text: "ERROR" },
 };
+
+const spanKinds: Record<SpanKind, number> = { internal: 1, client: 3 };
+const statusCodes: Record<SpanStatus, number> = { unset: 0, ok: 1, error: 2 };
+
+// Milliseconds to nanoseconds as text: the value does not fit a JavaScript number.
+function toUnixNano(milliseconds: number): string {
+    const whole = Math.trunc(milliseconds);
+    const nanos = Math.min(999_999, Math.round((milliseconds - whole) * 1e6));
+    return `${whole}${nanos.toString().padStart(6, "0")}`;
+}
 
 function toAnyValue(value: JsonValue): OtlpAnyValue {
     if (value === null) return {};
@@ -76,8 +118,7 @@ function toLogRecord(record: WireRecord, options: OtlpMappingOptions): OtlpLogRe
     for (const [key, value] of Object.entries(options.attributes ?? {})) attributes.set(key, toAnyValue(value));
 
     const logRecord: OtlpLogRecord = {
-        // Milliseconds padded to nanoseconds as text: the value does not fit a JavaScript number.
-        timeUnixNano: `${Math.trunc(record.timestamp)}000000`,
+        timeUnixNano: toUnixNano(record.timestamp),
         severityNumber: severity.number,
         severityText: severity.text,
         body: { stringValue: record.message },
@@ -109,6 +150,37 @@ export function toOtlpLogs(
             {
                 resource: { attributes: toKeyValues(resource) },
                 scopeLogs: [...scopes].map(([name, logRecords]) => ({ scope: { name }, logRecords })),
+            },
+        ],
+    };
+}
+
+function toSpan(span: SpanRecord, options: OtlpTraceMappingOptions): OtlpSpan {
+    const otlpSpan: OtlpSpan = {
+        traceId: span.traceId,
+        spanId: span.spanId,
+        name: span.name,
+        kind: spanKinds[span.kind],
+        startTimeUnixNano: toUnixNano(span.startTime),
+        endTimeUnixNano: toUnixNano(span.endTime),
+        attributes: toKeyValues({ ...span.attributes, ...options.attributes }),
+    };
+    if (span.parentSpanId !== undefined) otlpSpan.parentSpanId = span.parentSpanId;
+    if (span.status !== "unset") otlpSpan.status = { code: statusCodes[span.status] };
+    return otlpSpan;
+}
+
+/** Maps spans to an OTLP/HTTP JSON traces request, in one scope named `logkit`. */
+export function toOtlpTraces(
+    spans: readonly SpanRecord[],
+    resource: Record<string, OtlpAttributeValue>,
+    options: OtlpTraceMappingOptions = {},
+): OtlpTracesRequest {
+    return {
+        resourceSpans: [
+            {
+                resource: { attributes: toKeyValues(resource) },
+                scopeSpans: [{ scope: { name: "logkit" }, spans: spans.map((span) => toSpan(span, options)) }],
             },
         ],
     };

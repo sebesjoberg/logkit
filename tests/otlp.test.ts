@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { BatchingSink } from "../src/index.js";
-import { getOtlpHttpSink, toOtlpLogs } from "../src/otlp.js";
+import { getOtlpHttpSink, getOtlpHttpSpanSink, toOtlpLogs, toOtlpTraces } from "../src/otlp.js";
 import type { WireRecord } from "../src/types.js";
-import { fetchReturning, logRecord, sentBodies } from "./helpers.js";
+import { fetchReturning, logRecord, sentBodies, spanRecord } from "./helpers.js";
 
 function wireRecord(overrides: Partial<WireRecord> = {}): WireRecord {
     return {
@@ -206,6 +206,141 @@ describe("OTLP sink", () => {
                     },
                 ],
             },
+        ]);
+    });
+});
+
+describe("OTLP trace mapping", () => {
+    it("maps a span to the OTLP JSON shape: hex ids, nanosecond strings and enum numbers", () => {
+        const span = spanRecord({
+            parentSpanId: "00f067aa0ba902b7",
+            name: "GET /api/orders/{id}",
+            status: "error",
+            attributes: { "http.request.method": "GET", "http.response.status_code": 503, "error.type": "503" },
+        });
+
+        const request = toOtlpTraces([span], { "service.name": "shop-web" });
+
+        expect(request).toEqual({
+            resourceSpans: [
+                {
+                    resource: { attributes: [{ key: "service.name", value: { stringValue: "shop-web" } }] },
+                    scopeSpans: [
+                        {
+                            scope: { name: "logkit" },
+                            spans: [
+                                {
+                                    traceId: "0af7651916cd43dd8448eb211c80319c",
+                                    spanId: "b7ad6b7169203331",
+                                    parentSpanId: "00f067aa0ba902b7",
+                                    name: "GET /api/orders/{id}",
+                                    kind: 3,
+                                    startTimeUnixNano: "1700000000000000000",
+                                    endTimeUnixNano: "1700000000120500000",
+                                    attributes: [
+                                        { key: "http.request.method", value: { stringValue: "GET" } },
+                                        { key: "http.response.status_code", value: { intValue: "503" } },
+                                        { key: "error.type", value: { stringValue: "503" } },
+                                    ],
+                                    status: { code: 2 },
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it("maps each kind and status to its OTLP number, and leaves an unset status and a missing parent out", () => {
+        const request = toOtlpTraces(
+            [
+                spanRecord({ kind: "internal", status: "ok" }),
+                spanRecord({ kind: "client", status: "error" }),
+                spanRecord({ kind: "client", status: "unset" }),
+            ],
+            {},
+        );
+
+        const spans = request.resourceSpans[0]?.scopeSpans[0]?.spans ?? [];
+        expect(spans.map((span) => [span.kind, span.status])).toEqual([
+            [1, { code: 1 }],
+            [3, { code: 2 }],
+            [3, undefined],
+        ]);
+        expect(spans[2]).not.toHaveProperty("status");
+        expect(spans[2]).not.toHaveProperty("parentSpanId");
+    });
+
+    it("keeps the fraction of a millisecond in the nanosecond time, without carrying into the next millisecond", () => {
+        const request = toOtlpTraces(
+            [
+                spanRecord({ startTime: 1_700_000_000_000.25, endTime: 1_700_000_000_001.75 }),
+                spanRecord({ startTime: 5.999_999_9 }),
+            ],
+            {},
+        );
+
+        expect(request.resourceSpans[0]?.scopeSpans[0]?.spans).toMatchObject([
+            { startTimeUnixNano: "1700000000000250000", endTimeUnixNano: "1700000000001750000" },
+            { startTimeUnixNano: "5999999" },
+        ]);
+    });
+
+    it("lets stamped attributes win over a span attribute of the same name", () => {
+        const span = spanRecord({ attributes: { tenant: "forged", "http.request.method": "GET" } });
+
+        const request = toOtlpTraces([span], {}, { attributes: { tenant: "acme" } });
+
+        expect(request.resourceSpans[0]?.scopeSpans[0]?.spans[0]?.attributes).toEqual([
+            { key: "tenant", value: { stringValue: "acme" } },
+            { key: "http.request.method", value: { stringValue: "GET" } },
+        ]);
+    });
+});
+
+describe("OTLP span sink", () => {
+    it("posts spans to the collector as an OTLP traces request with context attributes", async () => {
+        const fetch = fetchReturning(200);
+        const sink = getOtlpHttpSpanSink({
+            url: "https://collector.example/v1/traces",
+            resource: { "service.name": "shop-web" },
+            context: () => ({ release: "1.2.3" }),
+            maxBatchSize: 2,
+            fetch,
+        });
+
+        sink(spanRecord({ name: "one" }));
+        sink(spanRecord({ name: "two" }));
+        sink(spanRecord({ name: "three" }));
+        await sink.flush();
+        sink.dispose();
+
+        expect(fetch.mock.calls[0]?.[0]).toBe("https://collector.example/v1/traces");
+        expect(sentBodies(fetch)).toMatchObject([
+            {
+                resourceSpans: [
+                    {
+                        resource: { attributes: [{ key: "service.name", value: { stringValue: "shop-web" } }] },
+                        scopeSpans: [
+                            {
+                                spans: [
+                                    {
+                                        name: "one",
+                                        traceId: "0af7651916cd43dd8448eb211c80319c",
+                                        kind: 3,
+                                        attributes: expect.arrayContaining([
+                                            { key: "release", value: { stringValue: "1.2.3" } },
+                                        ]),
+                                    },
+                                    { name: "two" },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+            { resourceSpans: [{ scopeSpans: [{ spans: [{ name: "three" }] }] }] },
         ]);
     });
 });
