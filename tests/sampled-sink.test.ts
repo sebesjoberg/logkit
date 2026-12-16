@@ -107,4 +107,27 @@ describe("sampled sink", () => {
 
         expect(sink.records.map((record) => record.message)).toEqual(["Polled b", "Poll failed", "Loaded"]);
     });
+
+    it("lets the logger report the rejection of an async sink it wraps", async () => {
+        const failure = new Error("store is down");
+        const onSinkError = vi.fn<(error: unknown) => void>();
+        const logger = createLogger({
+            onSinkError,
+            sinks: [
+                sampled(
+                    async () => {
+                        throw failure;
+                    },
+                    { rate: 1 },
+                ),
+            ],
+        });
+
+        logger.info("Saved");
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(onSinkError).toHaveBeenCalledTimes(1);
+        expect(onSinkError.mock.calls[0]?.[0]).toBe(failure);
+    });
 });
