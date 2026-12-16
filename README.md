@@ -42,6 +42,11 @@ try {
 }
 ```
 
+![Grafana Explore listing warn and error records from a browser, with one record opened to show its template, properties, trace id and span id as fields](https://raw.githubusercontent.com/sebesjoberg/logkit-demo/main/docs/grafana-logs.png)
+
+Records from the [demo](https://github.com/sebesjoberg/logkit-demo) page in Grafana, sent through its relay as
+OTLP: the properties, the template and the trace id of each record are fields to filter on.
+
 ## Features
 
 - No dependencies and no peer dependencies.
