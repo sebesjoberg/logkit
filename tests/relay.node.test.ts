@@ -363,6 +363,78 @@ describe("relay handler", () => {
         expect(await spans.json()).toEqual({ code: "invalid_batch", message: "spans are not accepted here" });
     });
 
+    it("forwards a body that holds records and spans to /v1/logs and to /v1/traces", async () => {
+        const { relay, fetch, deliveries, errors } = forwarding();
+        const span = spanRecord({ startTime: Date.now() - 50, endTime: Date.now() });
+
+        const response = await relay(post(JSON.stringify({ ...logBatch, spans: [span] })));
+        await Promise.all(deliveries);
+
+        expect(response.status).toBe(204);
+        expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+            "http://collector:4318/v1/logs",
+            "http://collector:4318/v1/traces",
+        ]);
+        expect(JSON.stringify(sentBodies(fetch)[0])).toContain("Order 42 is late");
+        expect(JSON.stringify(sentBodies(fetch)[1])).toContain(span.spanId);
+        expect(errors).toEqual([]);
+    });
+
+    it("gives the dropped count of a body with both kinds to the records", async () => {
+        const onLogs = vi.fn<NonNullable<RelayHandlerOptions["onLogs"]>>();
+        const onSpans = vi.fn<NonNullable<RelayHandlerOptions["onSpans"]>>();
+        const relay = createRelayHandler({ identify: () => ({}), onLogs, onSpans });
+        const span = spanRecord({ startTime: Date.now() - 50, endTime: Date.now() });
+
+        await relay(post(JSON.stringify({ dropped: 3, records: [record], spans: [span, { name: "broken" }] })));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(onLogs.mock.calls[0]?.[0]).toEqual({ context: {}, dropped: 3, records: [record] });
+        expect(onLogs.mock.calls[0]?.[1]).toMatchObject({ rejected: 0 });
+        expect(onSpans.mock.calls[0]?.[0]).toEqual({ context: {}, dropped: 0, spans: [span] });
+        expect(onSpans.mock.calls[0]?.[1]).toMatchObject({ rejected: 1 });
+    });
+
+    it("still delivers the spans of a body when its records cannot be delivered, and reports the failure", async () => {
+        const failure = new Error("store is down");
+        const errors: unknown[] = [];
+        const onSpans = vi.fn<NonNullable<RelayHandlerOptions["onSpans"]>>();
+        const relay = createRelayHandler({
+            identify: () => ({}),
+            onLogs: () => {
+                throw failure;
+            },
+            onSpans,
+            onError: (error) => errors.push(error),
+        });
+        const span = spanRecord({ startTime: Date.now() - 50, endTime: Date.now() });
+
+        const response = await relay(post(JSON.stringify({ records: [record], spans: [span] })));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(response.status).toBe(204);
+        expect(onSpans).toHaveBeenCalledTimes(1);
+        expect(errors).toEqual([failure]);
+    });
+
+    it("answers 400 to a body with both kinds when one of them is invalid or not accepted, and delivers neither", async () => {
+        const onLogs = vi.fn<NonNullable<RelayHandlerOptions["onLogs"]>>();
+        const logsOnly = createRelayHandler({ identify: () => ({}), onLogs });
+        const { relay, fetch, deliveries } = forwarding();
+
+        const notAccepted = await logsOnly(post(JSON.stringify({ records: [record], spans: [] })));
+        const invalid = await relay(post(JSON.stringify({ records: [record], spans: "none" })));
+        await Promise.all(deliveries);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(notAccepted.status).toBe(400);
+        expect(await notAccepted.json()).toEqual({ code: "invalid_batch", message: "spans are not accepted here" });
+        expect(invalid.status).toBe(400);
+        expect(await invalid.json()).toEqual({ code: "invalid_batch", message: "spans is not an array" });
+        expect(onLogs).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
     it("uses a callback for its kind and the collector for the other", async () => {
         const onLogs = vi.fn<NonNullable<RelayHandlerOptions["onLogs"]>>();
         const { relay, fetch, deliveries } = forwarding({ onLogs });
