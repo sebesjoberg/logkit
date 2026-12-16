@@ -20,7 +20,10 @@ export interface BatchingSinkConfig<T> extends BatchOptions {
 export type BatchingSink = Sink & {
     /** Sends everything queued and resolves once it is delivered or discarded. Never rejects. */
     flush(): Promise<void>;
-    /** Stops timers and page listeners and discards what is still queued. */
+    /**
+     * Stops timers and page listeners and discards what is still queued. Call `flush()` first to keep it; the
+     * root logger's `dispose()` does.
+     */
     dispose(): void;
 };
 

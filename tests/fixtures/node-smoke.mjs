@@ -23,7 +23,7 @@ const logger = createLogger({
 createTracedFetch({ logger });
 logger.child("orders").warn("Order {OrderId} is late", { OrderId: 7 });
 await logger.flush();
-logger.dispose();
+await logger.dispose();
 server.close();
 
 console.log(JSON.stringify({ received, kept: memory.records.length }));

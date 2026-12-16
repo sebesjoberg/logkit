@@ -14,14 +14,14 @@ export interface LogRecord {
     readonly properties: Record<string, unknown>;
 }
 
-/** A sink is a function that writes a record somewhere. It may throw; the logger contains it. */
+/** A sink is a function that writes a record somewhere. It may throw; the logger contains and reports it. */
 export type Sink = (record: LogRecord) => void;
 
 /** A sink with an optional lifecycle: the root logger's `flush()` and `dispose()` call these when present. */
 export type FlushableSink = Sink & {
     /** Delivers what the sink still holds. */
     flush?(): Promise<void>;
-    /** Releases timers and listeners. */
+    /** Releases timers and listeners. The root logger calls `flush` before it. */
     dispose?(): void;
 };
 
