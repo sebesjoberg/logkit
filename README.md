@@ -77,7 +77,9 @@ OTLP: the properties, the template and the trace id of each record are fields to
 - [Browser and server](https://github.com/sebesjoberg/logkit/wiki/Browser-and-Server)
 - [Lint rules](https://github.com/sebesjoberg/logkit/wiki/Lint-Rules)
 - Recipes for the backend endpoint: [Express](https://github.com/sebesjoberg/logkit/wiki/Recipe-Express),
-  [Hono](https://github.com/sebesjoberg/logkit/wiki/Recipe-Hono) and
+  [Fastify](https://github.com/sebesjoberg/logkit/wiki/Recipe-Fastify),
+  [Hono](https://github.com/sebesjoberg/logkit/wiki/Recipe-Hono),
+  [Next.js](https://github.com/sebesjoberg/logkit/wiki/Recipe-Next.js) and
   [ASP.NET Core](https://github.com/sebesjoberg/logkit/wiki/Recipe-ASP.NET-Core)
 - [API reference](https://sebesjoberg.github.io/logkit/) for the five entry points
 - [Path to 1.0](https://github.com/sebesjoberg/logkit/wiki/Stability)
