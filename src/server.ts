@@ -492,7 +492,8 @@ export type RelayHandlerOptions = RelayForwardOptions | RelayCallbackOptions;
 /**
  * Builds the endpoint that receives what `getHttpSink` and `getHttpSpanSink` post, as a web-standard
  * `(request) => Promise<Response>` for a Next.js or TanStack Start route, Hono, Deno, Bun or a worker. One
- * handler takes both kinds of batch, at one URL or at two. It answers 405 to anything but `POST`, 415 to a
+ * handler takes both kinds of batch at one URL, and a body may hold both: `records` and `spans` side by side,
+ * each read when it is there. It answers 405 to anything but `POST`, 415 to a
  * content type other than `application/json` and `text/plain`, what `identify` refuses with (401 by default),
  * 413 to a body over `maxBodyBytes` while it is still arriving, 400 to a body that `parseLogBatch` or
  * `parseSpanBatch` rejects, and 204 to a valid batch. The batch is then delivered without the page waiting for
@@ -500,52 +501,81 @@ export type RelayHandlerOptions = RelayForwardOptions | RelayCallbackOptions;
  * to the collector, or handed to `onLogs` or `onSpans`.
  */
 export function createRelayHandler(options: RelayHandlerOptions): RelayHandler {
+    const forward = options.otlpEndpoint === undefined ? undefined : options;
+
     return createRelay(options, (body, attributes, request) => {
         const json = parseJson(body);
         const parsed = json?.value;
-        const kind = isObject(parsed) && Array.isArray(parsed.spans) ? "spans" : "logs";
-        const result =
-            kind === "spans"
-                ? parseSpanBatch(parsed, options.limits?.spans)
-                : parseLogBatch(json === undefined ? body : parsed, options.limits?.logs);
-        if (!result.ok) return result;
+        const envelope = isObject(parsed) ? parsed : {};
+        const hasSpans = envelope.spans !== undefined;
+        // A body without spans is read as records, so what is wrong with it is reported as for a log batch.
+        const hasRecords = envelope.records !== undefined || !hasSpans;
+        const deliveries: (() => void | Promise<void>)[] = [];
 
-        const info: RelayBatchInfo = { attributes, rejected: result.rejected, request };
-        const { batch } = result;
-        if ("spans" in batch) {
-            const { onSpans } = options;
-            if (onSpans !== undefined) return { ok: true, deliver: () => onSpans(batch, info) };
-        } else {
-            const { onLogs } = options;
-            if (onLogs !== undefined) return { ok: true, deliver: () => onLogs(batch, info) };
-        }
-        if (options.otlpEndpoint === undefined) return fail("invalid_batch", `${kind} are not accepted here`);
-
-        const otlp: RelayOtlpOptions = { resource: options.resource, attributes };
-        const sends: [path: string, payload: unknown][] = [];
-        if ("spans" in batch) {
-            if (batch.spans.length > 0) sends.push(["v1/traces", batchToOtlpTraces(batch, otlp)]);
-        } else if (batch.records.length > 0) {
-            sends.push(["v1/logs", batchToOtlpLogs(batch, otlp)]);
-        }
-        if (batch.dropped > 0 || result.rejected > 0) {
-            // The counts would otherwise be lost on the way: they travel as one record of the relay's own.
+        // The counts would otherwise be lost on the way to the collector: they travel as one record of the relay's own.
+        function forwardCounts(target: RelayForwardOptions, kind: string, dropped: number, rejected: number): void {
+            if (dropped === 0 && rejected === 0) return;
             const notice: WireRecord = {
                 timestamp: Date.now(),
                 level: "warn",
                 category: ["logkit", "relay"],
                 template: "Browser dropped {dropped} {kind} and the relay rejected {rejected}",
-                message: `Browser dropped ${batch.dropped} ${kind} and the relay rejected ${result.rejected}`,
+                message: `Browser dropped ${dropped} ${kind} and the relay rejected ${rejected}`,
                 properties: {},
             };
             // Set last, so an attribute of the same name from `identify` does not replace the relay's own.
-            const counts = { ...attributes, dropped: batch.dropped, rejected: result.rejected, kind };
-            sends.push(["v1/logs", toOtlpLogs([notice], options.resource, { attributes: counts })]);
+            const counts = { ...attributes, dropped, rejected, kind };
+            const payload = toOtlpLogs([notice], target.resource, { attributes: counts });
+            deliveries.push(() => postOtlp(target, "v1/logs", payload));
         }
+
+        if (hasRecords) {
+            const result = parseLogBatch(json === undefined ? body : parsed, options.limits?.logs);
+            if (!result.ok) return result;
+            const { batch, rejected } = result;
+            const { onLogs } = options;
+            if (onLogs !== undefined) {
+                deliveries.push(() => onLogs(batch, { attributes, rejected, request }));
+            } else if (forward === undefined) {
+                return fail("invalid_batch", "logs are not accepted here");
+            } else {
+                const payload = batchToOtlpLogs(batch, { resource: forward.resource, attributes });
+                if (batch.records.length > 0) deliveries.push(() => postOtlp(forward, "v1/logs", payload));
+                forwardCounts(forward, "logs", batch.dropped, rejected);
+            }
+        }
+
+        if (hasSpans) {
+            const result = parseSpanBatch(parsed, options.limits?.spans);
+            if (!result.ok) return result;
+            const { rejected } = result;
+            // A body has one count of what the browser dropped. When it holds records too, it goes with them.
+            const batch = hasRecords ? { ...result.batch, dropped: 0 } : result.batch;
+            const { onSpans } = options;
+            if (onSpans !== undefined) {
+                deliveries.push(() => onSpans(batch, { attributes, rejected, request }));
+            } else if (forward === undefined) {
+                return fail("invalid_batch", "spans are not accepted here");
+            } else {
+                const payload = batchToOtlpTraces(batch, { resource: forward.resource, attributes });
+                if (batch.spans.length > 0) deliveries.push(() => postOtlp(forward, "v1/traces", payload));
+                forwardCounts(forward, "spans", batch.dropped, rejected);
+            }
+        }
+
         return {
             ok: true,
             deliver: async () => {
-                for (const [path, payload] of sends) await postOtlp(options, path, payload);
+                // Each part is tried, so that records that cannot be delivered do not take the spans with them.
+                const failures: unknown[] = [];
+                for (const deliverPart of deliveries) {
+                    try {
+                        await deliverPart();
+                    } catch (error) {
+                        failures.push(error);
+                    }
+                }
+                if (failures.length > 0) throw failures[0];
             },
         };
     });

@@ -42,7 +42,8 @@ Everything in a batch comes from a browser you do not control.
 ## The relay handler
 
 `createRelayHandler` is an endpoint that follows these rules for you. It takes a web `Request` and returns a
-`Response`, and it accepts both log batches and the span batches described under [Spans](#spans), at one URL:
+`Response`, and it accepts both log batches and the span batches described under [Spans](#spans), at one URL. A
+body may also hold both, `records` and `spans` side by side; see [Spans](#spans).
 
 ```ts
 import { createRelayHandler } from "@sebesjoberg/logkit/server";
@@ -147,8 +148,9 @@ export const relayToLogger = createRelayHandler({
 });
 ```
 
-A span batch sent to this handler is answered 400, because it has no `onSpans` and no collector. With
-`otlpEndpoint` and one callback, the callback takes its kind and the collector the other.
+A span batch sent to this handler is answered 400, because it has no `onSpans` and no collector, and so is a
+body that holds spans next to its records: nothing of it is delivered. With `otlpEndpoint` and one callback, the
+callback takes its kind and the collector the other.
 
 **In Node's own `http`, Express and Fastify,** wrap the handler with `toNodeHandler` from
 `@sebesjoberg/logkit/node`. It passes the body on as an unread stream, so mount it before any body parser: behind
@@ -246,6 +248,11 @@ server knows. `toOtlpLogs` is exported here as well; see [[Sinks]].
   ]
 }
 ```
+
+A body may hold `records` and `spans` together, which `createRelayHandler` reads as a log batch and a span batch
+sharing `context`. It answers 400, and delivers nothing, when either part is invalid or has nowhere to go. The
+body's one `dropped` is counted with the records; the spans get 0. Each part is delivered even when the other
+fails, and `onError` gets the first failure. A body with neither array is read as a log batch, as before.
 
 The rules for the endpoint above apply unchanged. Validate with `parseSpanBatch` and forward with
 `batchToOtlpTraces` to the collector's `/v1/traces`:
