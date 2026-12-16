@@ -3,7 +3,8 @@ import type { LogRecord, Logger, Sink } from "@sebesjoberg/logkit";
 import { createLogContext, traceProperties } from "@sebesjoberg/logkit/node";
 import type { LogContext } from "@sebesjoberg/logkit/node";
 import { getOtlpHttpSink } from "@sebesjoberg/logkit/otlp";
-import { parseLogBatch } from "@sebesjoberg/logkit/server";
+import { batchToOtlpTraces, parseLogBatch, parseSpanBatch } from "@sebesjoberg/logkit/server";
+import type { OtlpTracesRequest } from "@sebesjoberg/logkit/server";
 
 const lines: string[] = [];
 const lineSink: Sink = (record: LogRecord) => lines.push(record.message);
@@ -37,6 +38,11 @@ export const tracedFetch = createTracedFetch({ logger, propagateTo: (url) => url
 
 const result = parseLogBatch(process.argv[2] ?? "", { invalidRecords: "drop" });
 export const rejected: number = result.ok ? result.rejected : 0;
+
+const spanResult = parseSpanBatch(process.argv[3] ?? "", { invalidRecords: "reject", maxDurationMs: 60_000 });
+export const traces: OtlpTracesRequest | undefined = spanResult.ok
+    ? batchToOtlpTraces(spanResult.batch, { resource: { "service.name": "service" }, attributes: { tenant: "acme" } })
+    : undefined;
 
 export async function shutDown(): Promise<void> {
     await using scoped = createLogger({ sinks: [getMemorySink()] });

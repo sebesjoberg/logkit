@@ -1,9 +1,18 @@
-import { toOtlpLogs } from "./otlp-mapping.js";
-import type { OtlpAttributeValue, OtlpLogsRequest } from "./otlp-mapping.js";
-import { isLogLevel, isSpanId, isTraceId, logLevels } from "./types.js";
-import type { JsonObject, JsonValue, LogLevel, WireBatch, WireRecord } from "./types.js";
+import { toOtlpLogs, toOtlpTraces } from "./otlp-mapping.js";
+import type { OtlpAttributeValue, OtlpLogsRequest, OtlpTracesRequest } from "./otlp-mapping.js";
+import { isLogLevel, isSpanAttributeValue, isSpanId, isTraceId, logLevels } from "./types.js";
+import type {
+    JsonObject,
+    JsonValue,
+    LogLevel,
+    SpanAttributeValue,
+    SpanRecord,
+    WireBatch,
+    WireRecord,
+    WireSpanBatch,
+} from "./types.js";
 
-export { toOtlpLogs } from "./otlp-mapping.js";
+export { toOtlpLogs, toOtlpTraces } from "./otlp-mapping.js";
 export type {
     OtlpAnyValue,
     OtlpAttributeValue,
@@ -12,8 +21,23 @@ export type {
     OtlpLogsRequest,
     OtlpMappingOptions,
     OtlpScopeLogs,
+    OtlpScopeSpans,
+    OtlpSpan,
+    OtlpTraceMappingOptions,
+    OtlpTracesRequest,
 } from "./otlp-mapping.js";
-export type { JsonObject, JsonValue, LogLevel, WireBatch, WireRecord } from "./types.js";
+export type {
+    JsonObject,
+    JsonValue,
+    LogLevel,
+    SpanAttributeValue,
+    SpanKind,
+    SpanRecord,
+    SpanStatus,
+    WireBatch,
+    WireRecord,
+    WireSpanBatch,
+} from "./types.js";
 
 export interface ParseLimits {
     /** A batch with more records is rejected. Default 100. */
@@ -70,7 +94,22 @@ function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function clip(text: string, limits: ResolvedLimits): string {
+// A name is a key, a category segment or a span name: it is shown and matched on, so it carries no ASCII control
+// characters (U+0000 to U+001F, and U+007F).
+function cleanName(text: string, limits: { maxStringLength: number }): string {
+    let clean = "";
+    for (const character of text) {
+        const code = character.charCodeAt(0);
+        if (code > 0x1f && code !== 0x7f) clean += character;
+    }
+    return clip(clean, limits);
+}
+
+function isUsableKey(key: string): boolean {
+    return key !== "" && !forbiddenKeys.has(key);
+}
+
+function clip(text: string, limits: { maxStringLength: number }): string {
     return text.length > limits.maxStringLength ? text.slice(0, limits.maxStringLength) : text;
 }
 
@@ -95,8 +134,9 @@ function sanitizeObject(value: unknown, limits: ResolvedLimits, depth: number): 
     let count = 0;
     for (const [key, item] of Object.entries(value)) {
         if (count >= limits.maxEntries) break;
-        if (forbiddenKeys.has(key)) continue;
-        result[clip(key, limits)] = sanitizeValue(item, limits, depth);
+        const name = cleanName(key, limits);
+        if (!isUsableKey(name)) continue;
+        result[name] = sanitizeValue(item, limits, depth);
         count++;
     }
     return result;
@@ -111,7 +151,8 @@ function parseRecord(value: unknown, limits: ResolvedLimits): WireRecord | strin
     const segments: string[] = [];
     for (const segment of category.slice(0, limits.maxCategoryDepth)) {
         if (typeof segment !== "string") return "category is not an array of strings";
-        segments.push(clip(segment, limits));
+        const name = cleanName(segment, limits);
+        if (name !== "") segments.push(name);
     }
     if (typeof message !== "string") return "message is not a string";
     if (template !== undefined && typeof template !== "string") return "template is not a string";
@@ -129,8 +170,21 @@ function parseRecord(value: unknown, limits: ResolvedLimits): WireRecord | strin
     return record;
 }
 
-function fail(code: ParseErrorCode, message: string, index?: number): ParseResult {
+function fail(code: ParseErrorCode, message: string, index?: number): { ok: false; error: ParseError } {
     return { ok: false, error: index === undefined ? { code, message } : { code, message, index } };
+}
+
+function parseJson(body: unknown): { value: unknown } | undefined {
+    if (typeof body !== "string") return { value: body };
+    try {
+        return { value: JSON.parse(body) };
+    } catch {
+        return undefined;
+    }
+}
+
+function droppedCount(value: unknown): number {
+    return typeof value === "number" && Number.isSafeInteger(value) ? Math.max(0, value) : 0;
 }
 
 /**
@@ -149,14 +203,9 @@ export function parseLogBatch(body: unknown, limits: ParseLimits = {}): ParseRes
         allowedLevels: limits.allowedLevels ?? logLevels,
     };
 
-    let parsed: unknown = body;
-    if (typeof body === "string") {
-        try {
-            parsed = JSON.parse(body);
-        } catch {
-            return fail("invalid_json", "body is not valid JSON");
-        }
-    }
+    const json = parseJson(body);
+    if (json === undefined) return fail("invalid_json", "body is not valid JSON");
+    const parsed = json.value;
     if (!isObject(parsed)) return fail("invalid_batch", "body is not an object");
     if (!Array.isArray(parsed.records)) return fail("invalid_batch", "records is not an array");
     if (parsed.records.length > resolved.maxRecords) {
@@ -171,10 +220,9 @@ export function parseLogBatch(body: unknown, limits: ParseLimits = {}): ParseRes
         else if (limits.invalidRecords === "reject") return fail("invalid_record", record, index);
         else rejected++;
     }
-    const dropped = typeof parsed.dropped === "number" && Number.isSafeInteger(parsed.dropped) ? parsed.dropped : 0;
     return {
         ok: true,
-        batch: { context: sanitizeObject(parsed.context, resolved, 1), dropped: Math.max(0, dropped), records },
+        batch: { context: sanitizeObject(parsed.context, resolved, 1), dropped: droppedCount(parsed.dropped), records },
         rejected,
     };
 }
@@ -201,4 +249,168 @@ export function batchToOtlpLogs(batch: WireBatch, options: RelayOtlpOptions): Ot
         propertyPrefix: options.clientPrefix ?? "client.",
         attributes: options.attributes,
     });
+}
+
+export interface SpanParseLimits {
+    /** A batch with more spans is rejected. Default 100. */
+    maxRecords?: number;
+    /** Longer names, attribute keys and string values are cut. Default 8000. */
+    maxStringLength?: number;
+    /** Attributes kept per span. Default 50. */
+    maxAttributes?: number;
+    /** Values nested deeper inside `context` are replaced by a marker. Default 6. */
+    maxDepth?: number;
+    /** Keys kept per object and items kept per array inside `context`. Default 50. */
+    maxEntries?: number;
+    /** A span that lasted longer is invalid. Default 3 600 000, one hour. */
+    maxDurationMs?: number;
+    /**
+     * A span that started longer ago than this, or ended further than this into the future, by the server's
+     * clock, is invalid. Default 86 400 000, one day.
+     */
+    maxAgeMs?: number;
+    /**
+     * What one invalid span does: `"drop"` leaves it out and counts it in `rejected`, `"reject"` fails the
+     * whole batch with `invalid_record`. Default `"drop"`.
+     */
+    invalidRecords?: "drop" | "reject";
+}
+
+export type SpanParseResult =
+    | {
+          ok: true;
+          batch: WireSpanBatch;
+          /** Invalid spans left out of `batch`. Always 0 with `invalidRecords: "reject"`. */
+          rejected: number;
+      }
+    | { ok: false; error: ParseError };
+
+interface ResolvedSpanLimits {
+    maxStringLength: number;
+    maxAttributes: number;
+    maxDurationMs: number;
+    earliestStart: number;
+    latestEnd: number;
+}
+
+function isTime(value: unknown): value is number {
+    return typeof value === "number" && Number.isFinite(value);
+}
+
+function parseSpan(value: unknown, limits: ResolvedSpanLimits): SpanRecord | string {
+    if (!isObject(value)) return "span is not an object";
+    const { traceId, spanId, parentSpanId, name, kind, startTime, endTime, status, attributes } = value;
+    if (!isTraceId(traceId)) return "traceId is not valid";
+    if (!isSpanId(spanId)) return "spanId is not valid";
+    if (parentSpanId !== undefined && (!isSpanId(parentSpanId) || parentSpanId === spanId)) {
+        return "parentSpanId is not valid";
+    }
+    if (typeof name !== "string") return "name is not a string";
+    const spanName = cleanName(name, limits);
+    if (spanName.trim() === "") return "name has no text in it";
+    if (kind !== "client" && kind !== "internal") return "kind is not allowed";
+    if (status !== "unset" && status !== "ok" && status !== "error") return "status is not allowed";
+    if (!isTime(startTime) || !isTime(endTime)) return "startTime or endTime is not a number";
+    if (startTime < 0) return "startTime is negative";
+    if (endTime < startTime) return "endTime is before startTime";
+    if (endTime - startTime > limits.maxDurationMs) return "span is longer than allowed";
+    if (startTime < limits.earliestStart || endTime > limits.latestEnd)
+        return "span is too far from the server's clock";
+    if (attributes !== undefined && !isObject(attributes)) return "attributes is not an object";
+
+    const kept: Record<string, SpanAttributeValue> = {};
+    let count = 0;
+    for (const [key, item] of Object.entries(attributes ?? {})) {
+        if (count >= limits.maxAttributes) break;
+        const attribute = cleanName(key, limits);
+        if (!isUsableKey(attribute) || !isSpanAttributeValue(item)) continue;
+        kept[attribute] = typeof item === "string" ? clip(item, limits) : item;
+        count++;
+    }
+    const span: SpanRecord = {
+        traceId,
+        spanId,
+        name: spanName,
+        kind,
+        startTime,
+        endTime,
+        status,
+        attributes: kept,
+    };
+    return parentSpanId === undefined ? span : { ...span, parentSpanId };
+}
+
+/**
+ * Validates a span batch received from a browser. The input is untrusted: a span whose ids, name, kind, status
+ * or times are not valid is left out and counted, unless `invalidRecords` is `"reject"`. Unknown fields and
+ * attributes that are not a string, a finite number or a boolean are discarded, strings are cut, and control
+ * characters are removed from the name and from attribute keys.
+ * @param body The request body, as text or as already-parsed JSON.
+ */
+export function parseSpanBatch(body: unknown, limits: SpanParseLimits = {}): SpanParseResult {
+    const maxRecords = limits.maxRecords ?? 100;
+    const maxAgeMs = limits.maxAgeMs ?? 86_400_000;
+    const now = Date.now();
+    const resolved: ResolvedSpanLimits = {
+        maxStringLength: limits.maxStringLength ?? 8000,
+        maxAttributes: limits.maxAttributes ?? 50,
+        maxDurationMs: limits.maxDurationMs ?? 3_600_000,
+        earliestStart: now - maxAgeMs,
+        latestEnd: now + maxAgeMs,
+    };
+
+    const json = parseJson(body);
+    if (json === undefined) return fail("invalid_json", "body is not valid JSON");
+    const parsed = json.value;
+    if (!isObject(parsed)) return fail("invalid_batch", "body is not an object");
+    if (!Array.isArray(parsed.spans)) return fail("invalid_batch", "spans is not an array");
+    if (parsed.spans.length > maxRecords) return fail("too_many_records", `more than ${maxRecords} spans`);
+
+    const spans: SpanRecord[] = [];
+    let rejected = 0;
+    for (const [index, candidate] of parsed.spans.entries()) {
+        const span = parseSpan(candidate, resolved);
+        if (typeof span !== "string") spans.push(span);
+        else if (limits.invalidRecords === "reject") return fail("invalid_record", span, index);
+        else rejected++;
+    }
+    const contextLimits: ResolvedLimits = {
+        maxRecords,
+        maxStringLength: resolved.maxStringLength,
+        maxDepth: limits.maxDepth ?? 6,
+        maxEntries: limits.maxEntries ?? 50,
+        maxCategoryDepth: 0,
+        allowedLevels: [],
+    };
+    return {
+        ok: true,
+        batch: {
+            context: sanitizeObject(parsed.context, contextLimits, 1),
+            dropped: droppedCount(parsed.dropped),
+            spans,
+        },
+        rejected,
+    };
+}
+
+/**
+ * Maps a parsed span batch to an OTLP traces request for forwarding to a collector. The resource comes from
+ * the server alone. Span attributes keep their names, because trace backends read them by name, and the batch
+ * context goes under the client prefix. A span attribute or context field whose name is a key of `resource` or
+ * of `attributes` is left out, so nothing the server stamps appears with a value the browser chose.
+ */
+export function batchToOtlpTraces(batch: WireSpanBatch, options: RelayOtlpOptions): OtlpTracesRequest {
+    const prefix = options.clientPrefix ?? "client.";
+    const stamped = new Set([...Object.keys(options.resource), ...Object.keys(options.attributes ?? {})]);
+    const context: [string, SpanAttributeValue][] = [];
+    for (const [key, value] of Object.entries(batch.context)) {
+        if (isSpanAttributeValue(value)) context.push([`${prefix}${key}`, value]);
+    }
+    const spans = batch.spans.map((span) => ({
+        ...span,
+        attributes: Object.fromEntries(
+            [...Object.entries(span.attributes), ...context].filter(([key]) => !stamped.has(key)),
+        ),
+    }));
+    return toOtlpTraces(spans, options.resource, { attributes: options.attributes });
 }

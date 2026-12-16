@@ -282,6 +282,26 @@ describe("sink failures", () => {
         expect(messages(healthy.records)).toEqual(["first", "second"]);
     });
 
+    it("reports the rejection of a sink that is an async function, instead of leaving it unhandled", async () => {
+        const failure = new Error("store is down");
+        const onSinkError = vi.fn<(error: unknown, record: LogRecord) => void>();
+        const logger = createLogger({
+            onSinkError,
+            sinks: [
+                async () => {
+                    throw failure;
+                },
+            ],
+        });
+
+        logger.warn("Saved");
+        expect(onSinkError).not.toHaveBeenCalled();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(onSinkError.mock.calls).toEqual([[failure, expect.objectContaining({ message: "Saved" })]]);
+    });
+
     it("calls onSinkError for every failure instead of the console, with the error and the record", () => {
         const consoleError = vi.spyOn(console, "error").mockReturnValue();
         const onSinkError = vi.fn<(error: unknown, record: LogRecord) => void>();

@@ -23,7 +23,8 @@ export function sampled(sink: FlushableSink, options: SampledOptions): Flushable
     if (!(rate > 0 && rate <= 1)) throw new RangeError(`logkit: sample rate ${rate} is not above 0 and at most 1`);
 
     function write(record: LogRecord): void {
-        if (!levels.includes(record.level) || random() < rate) sink(record);
+        // Returned so that the logger sees the promise of an async sink and can report its rejection.
+        if (!levels.includes(record.level) || random() < rate) return sink(record);
     }
 
     async function flush(): Promise<void> {

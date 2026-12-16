@@ -11,19 +11,32 @@ export type {
 } from "./logger.js";
 export type { Redact } from "./redact.js";
 export { isLogLevel, logLevels } from "./types.js";
-export type { FlushableSink, LogLevel, LogRecord, Sink } from "./types.js";
+export type {
+    FlushableSink,
+    FlushableSpanSink,
+    LogLevel,
+    LogRecord,
+    Sink,
+    SpanAttributeValue,
+    SpanKind,
+    SpanRecord,
+    SpanSink,
+    SpanStatus,
+} from "./types.js";
 export { getConsoleSink, type ConsoleSinkOptions } from "./console-sink.js";
-export { getMemorySink } from "./memory-sink.js";
-export type { MemorySink, MemorySinkOptions } from "./memory-sink.js";
+export { getMemorySink, getMemorySpanSink } from "./memory-sink.js";
+export type { MemorySink, MemorySinkOptions, MemorySpanSink, MemorySpanSinkOptions } from "./memory-sink.js";
 export { sampled, type SampledOptions } from "./sampled-sink.js";
 export { getHttpSink } from "./http-sink.js";
 export type { HttpSinkOptions } from "./http-sink.js";
+export { getHttpSpanSink } from "./span-sink.js";
+export type { HttpSpanSinkOptions } from "./span-sink.js";
 export { createBatchingSink } from "./sink.js";
 export type { BatchingSink, BatchingSinkConfig } from "./sink.js";
 export type { BatchOptions, SendOutcome } from "./batcher.js";
 export type { TransportOptions } from "./transport.js";
 export { toJsonSafe, toWireRecord } from "./serialize.js";
 export type { SerializeLimits } from "./serialize.js";
-export { createTraceparent, createTracedFetch, parseTraceparent } from "./trace.js";
-export type { TraceContext, TracedFetchOptions } from "./trace.js";
-export type { JsonObject, JsonValue, WireBatch, WireRecord } from "./types.js";
+export { createTraceparent, createTracedFetch, parseTraceparent, withSpan } from "./trace.js";
+export type { SpanOptions, TraceContext, TracedFetchOptions, TracedRequest } from "./trace.js";
+export type { JsonObject, JsonValue, WireBatch, WireRecord, WireSpanBatch } from "./types.js";

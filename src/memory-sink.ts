@@ -1,4 +1,4 @@
-import type { LogRecord, Sink } from "./types.js";
+import type { LogRecord, Sink, SpanRecord, SpanSink } from "./types.js";
 
 export interface MemorySinkOptions {
     /** Records kept; the oldest is discarded when one more arrives. Default 100. */
@@ -11,19 +11,40 @@ export type MemorySink = Sink & {
     clear(): void;
 };
 
+export interface MemorySpanSinkOptions {
+    /** Spans kept; the oldest is discarded when one more arrives. Default 100. */
+    maxSpans?: number;
+}
+
+export type MemorySpanSink = SpanSink & {
+    /** The spans kept, oldest first. */
+    readonly spans: readonly SpanRecord[];
+    clear(): void;
+};
+
+function keepLatest<R>(limit: number | undefined): { items: R[]; write(item: R): void; clear(): void } {
+    const max = Math.max(1, limit ?? 100);
+    const items: R[] = [];
+    return {
+        items,
+        write: (item) => {
+            if (items.length >= max) items.shift();
+            items.push(item);
+        },
+        clear: () => {
+            items.length = 0;
+        },
+    };
+}
+
 /** Keeps the latest records in memory, for tests and for showing them in the page. */
 export function getMemorySink(options: MemorySinkOptions = {}): MemorySink {
-    const maxRecords = Math.max(1, options.maxRecords ?? 100);
-    const records: LogRecord[] = [];
+    const { items, write, clear } = keepLatest<LogRecord>(options.maxRecords);
+    return Object.assign(write, { records: items, clear });
+}
 
-    function write(record: LogRecord): void {
-        if (records.length >= maxRecords) records.shift();
-        records.push(record);
-    }
-
-    function clear(): void {
-        records.length = 0;
-    }
-
-    return Object.assign(write, { records, clear });
+/** Keeps the latest spans in memory, for tests and for showing them in the page. */
+export function getMemorySpanSink(options: MemorySpanSinkOptions = {}): MemorySpanSink {
+    const { items, write, clear } = keepLatest<SpanRecord>(options.maxSpans);
+    return Object.assign(write, { spans: items, clear });
 }

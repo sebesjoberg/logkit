@@ -61,6 +61,7 @@ OTLP: the properties, the template and the trace id of each record are fields to
 - Your own sink is a function; `createBatchingSink` adds batching, a capped queue, retries and sending on page
   leave.
 - W3C trace context (`traceparent`) on `fetch`, with a warning logged when a request fails.
+- Client spans for those requests, sent like the records, so the server's span has a parent in the trace backend.
 - Helpers for the backend endpoint that validates the batches and forwards them as OTLP.
 - Lint rules for message templates, for ESLint and oxlint.
 - A `no-console` lint rule that moves `console` calls to the logger, with a fix where that is safe.
