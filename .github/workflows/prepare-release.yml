@@ -62,6 +62,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
             --field tag_name="v$VERSION" --field target_commitish=main --jq .body > "$RUNNER_TEMP/notes.md"
           gh pr create --base main --head "$branch" --title "Release v$VERSION" --body-file "$RUNNER_TEMP/notes.md"
+          # The label keeps this pull request out of the generated release notes.
+          gh pr edit "$branch" --add-label release || echo "::warning::No release label; create it from .github/labels.yml"
 
           # A pull request opened with the workflow's own token does not start CI by itself; a dispatch does.
           gh workflow run ci.yml --ref "$branch"

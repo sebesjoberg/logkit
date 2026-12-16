@@ -1,0 +1,14 @@
+{
+    "name": "logkit-docs-api",
+    "private": true,
+    "description": "TypeDoc for the API reference. It has its own install because TypeDoc needs the TypeScript 6 compiler API, which TypeScript 7 does not have.",
+    "type": "module",
+    "scripts": {
+        "docs": "typedoc"
+    },
+    "devDependencies": {
+        "typedoc": "^0.28.20",
+        "typedoc-plugin-markdown": "^4.14.1",
+        "typescript": "^6.0.3"
+    }
+}

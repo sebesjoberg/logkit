@@ -13,15 +13,50 @@ cd logkit
 npm ci
 ```
 
-| Command             | What it does                                                                |
-| ------------------- | --------------------------------------------------------------------------- |
-| `npm run build`     | Compile to `dist`.                                                          |
-| `npm run lint`      | Build, then run oxlint (with the package's own rules) and the format check. |
-| `npm run lint:fix`  | Apply every automatic lint fix and format. Needs `dist`: build first.       |
-| `npm run typecheck` | Build, then type-check the sources, the tests and two consumer fixtures.    |
-| `npm test`          | Build, then run the unit tests in a browser-like environment and in Node.   |
+The repository has a [dev container](.devcontainer/devcontainer.json) with Node 24 and the oxc and Vitest editor
+extensions. Open the folder in VS Code and choose _Reopen in Container_, or create a GitHub Codespace; `npm ci` runs
+when the container is created.
 
-The `build` check runs `lint`, `typecheck`, `test`, `build` and `npm pack --dry-run`.
+| Command                 | What it does                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `npm run build`         | Compile to `dist`.                                                                   |
+| `npm run lint`          | Build, then run oxlint (with the package's own rules) and the format check.          |
+| `npm run lint:fix`      | Apply every automatic lint fix and format. Needs `dist`: build first.                |
+| `npm run typecheck`     | Build, then type-check the sources, the tests and two consumer fixtures.             |
+| `npm test`              | Build, then run the unit tests in a browser-like environment and in Node.            |
+| `npm run check:package` | Pack the package, then check the tarball with publint and Are the types wrong.       |
+| `npm run size`          | Build, then fail if an entry point, minified and gzipped, is over its budget.        |
+| `npm run smoke`         | Build, then run the built package in plain Node against a local HTTP server.         |
+| `npm run docs:api`      | Write the API reference as markdown to `docs-api/`. A broken TSDoc comment fails it. |
+| `npm run check`         | All of the above except `lint:fix`. Run it before you open a pull request.           |
+
+`docs-api/` is not committed. TypeDoc has its own install in `scripts/docs-api`, because it needs the TypeScript 6
+compiler API; `npm run docs:api` installs it.
+
+The size budgets are in `scripts/size.mjs`. Raise one only together with the change that needs it, and say why in the
+pull request.
+
+## What CI runs
+
+The required check is `build`. It passes when all of these pass:
+
+| Job                          | What it runs                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| verify (Node 24)             | `lint`, `typecheck`, `test`, `check:package`, `size`, `docs:api` and `npm pack`. |
+| test (Node 22)               | `npm test`.                                                                      |
+| smoke (Node 20, 22, 24)      | `scripts/smoke.mjs` against the packed tarball.                                  |
+| smoke (Deno) and smoke (Bun) | The same smoke test in Deno and in Bun.                                          |
+
+The package supports Node 20, but the test runner needs Node 22, so Node 20 is covered by the smoke test only. Keep
+`scripts/smoke.mjs` free of dependencies so that it runs everywhere.
+
+Three more workflows run on a pull request and are not required:
+
+- **Preview** publishes the pull request's build to [pkg.pr.new](https://pkg.pr.new) and comments the install
+  command, so a change can be tried in another project before it is released.
+- **Demo** installs the pull request's build into [logkit-demo](https://github.com/sebesjoberg/logkit-demo) and runs
+  its end-to-end tests. A change to the public API can fail it until the demo is updated; say so in the pull request.
+- **CodeQL** scans the code.
 
 ## Trying a change in the demo
 
@@ -50,6 +85,13 @@ npm run test:e2e
 
 Open the pull request against `main`. It is merged when the `build` check passes and one review approves it. Say
 what changed and how you tested it.
+
+## Changelog
+
+There is no `CHANGELOG` file. The [GitHub releases](https://github.com/sebesjoberg/logkit/releases) are the
+changelog, and their notes are generated from the titles of the merged pull requests. Write the title as the
+changelog entry: what changed for someone who uses the package, in one line. The labels `breaking`, `enhancement`,
+`bug`, `documentation` and `dependencies` decide the section the entry is listed under.
 
 Releases are described in the [README](README.md#releasing).
 

@@ -1,0 +1,26 @@
+# The issue and pull request labels this repository uses. Nothing applies this file; it is the reference to create
+# them from.
+- name: bug
+  color: d73a4a
+  description: Something does not work as documented
+- name: enhancement
+  color: a2eeef
+  description: A new feature or an improvement
+- name: documentation
+  color: 0075ca
+  description: README, wiki or API reference
+- name: good first issue
+  color: 7057ff
+  description: Small and well described, a good place to start
+- name: help wanted
+  color: 008672
+  description: A pull request is welcome
+- name: breaking
+  color: b60205
+  description: Changes the public API or behaviour in an incompatible way
+- name: dependencies
+  color: 0366d6
+  description: Updates a dependency or an action
+- name: release
+  color: fbca04
+  description: A release pull request

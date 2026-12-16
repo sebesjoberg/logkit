@@ -1,0 +1,10 @@
+{
+    "name": "logkit",
+    "image": "mcr.microsoft.com/devcontainers/typescript-node:24",
+    "postCreateCommand": "npm ci",
+    "customizations": {
+        "vscode": {
+            "extensions": ["oxc.oxc-vscode", "vitest.explorer"]
+        }
+    }
+}

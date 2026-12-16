@@ -1,0 +1,98 @@
+name: Checks
+
+# The checks a commit must pass, shared by Build and Test and by Release.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify (Node 24)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            scripts/docs-api/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run check:package
+      - run: npm run size
+      - run: npm run docs:api
+      - run: npm pack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: "*.tgz"
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    # Vitest 5 does not run on Node 20, so the unit tests run on 22 and 24 and Node 20 gets the smoke test.
+    name: test (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  smoke-node:
+    name: smoke (Node ${{ matrix.node }})
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - run: tar -xzf ./*.tgz
+      - run: node scripts/smoke.mjs package
+
+  smoke-deno:
+    name: smoke (Deno)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.x
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - run: tar -xzf ./*.tgz
+      - run: deno run --allow-read --allow-net --allow-env scripts/smoke.mjs package
+
+  smoke-bun:
+    name: smoke (Bun)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - run: tar -xzf ./*.tgz
+      - run: bun scripts/smoke.mjs package

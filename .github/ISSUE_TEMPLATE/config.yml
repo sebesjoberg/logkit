@@ -3,6 +3,9 @@ contact_links:
   - name: Documentation
     url: https://github.com/sebesjoberg/logkit/wiki
     about: How to set up the logger, the sinks, tracing and the lint rules.
+  - name: Question
+    url: https://github.com/sebesjoberg/logkit/discussions
+    about: Ask how to do something, or discuss an idea.
   - name: Security vulnerability
     url: https://github.com/sebesjoberg/logkit/security/advisories/new
     about: Report a vulnerability privately, not as an issue.
