@@ -1,5 +1,6 @@
 import type { ESLint, Linter, Rule } from "eslint";
 import { constantTemplate } from "./lint/constant-template.js";
+import { noConsole } from "./lint/no-console.js";
 import { placeholderCasing } from "./lint/placeholder-casing.js";
 import { placeholdersHaveProperties } from "./lint/placeholders-have-properties.js";
 import { version } from "./version.js";
@@ -12,6 +13,7 @@ export const rules: Record<string, Rule.RuleModule> = {
     "constant-template": constantTemplate,
     "placeholders-have-properties": placeholdersHaveProperties,
     "placeholder-casing": placeholderCasing,
+    "no-console": noConsole,
 };
 
 const recommended: Linter.Config = {
@@ -20,6 +22,7 @@ const recommended: Linter.Config = {
         "logkit/constant-template": "error",
         "logkit/placeholders-have-properties": "error",
         "logkit/placeholder-casing": "error",
+        "logkit/no-console": "error",
     },
 };
 

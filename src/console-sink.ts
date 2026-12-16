@@ -1,19 +1,118 @@
-import type { Sink } from "./types.js";
+import type { LogLevel, LogRecord, Sink } from "./types.js";
+
+export interface ConsoleSinkOptions {
+    /**
+     * Starts each line with the local time as `HH:MM:SS.mmm`. Default: on outside a browser, off in a browser,
+     * where developer tools show the time themselves.
+     */
+    timestamps?: boolean;
+    /**
+     * Colours the time, level and category. `"auto"` (default) colours in a browser, and in a terminal when the
+     * stream is a TTY, unless `NO_COLOR` is set; `FORCE_COLOR` turns colours on without a TTY and off with `0`.
+     */
+    colors?: boolean | "auto";
+    /** Replaces the layout: returns the arguments for the console method of the record's level. */
+    format?: (record: LogRecord) => unknown[];
+}
+
+const ansiColors: Record<LogLevel, string> = { debug: "90", info: "32", warn: "33", error: "31" };
+const cssColors: Record<LogLevel, string> = { debug: "#8a8a8a", info: "#2e8b57", warn: "#b8860b", error: "#d1242f" };
+const ansiDim = "2";
+
+function isObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+// Read from globalThis so that nothing is imported from node: and a runtime without `process` just has none.
+function readProcess(): Record<string, unknown> | undefined {
+    const candidate: unknown = Reflect.get(globalThis, "process");
+    return isObject(candidate) ? candidate : undefined;
+}
+
+function readEnv(name: string): string | undefined {
+    try {
+        const env = readProcess()?.env;
+        const value = isObject(env) ? env[name] : undefined;
+        return typeof value === "string" && value !== "" ? value : undefined;
+    } catch {
+        // A runtime may refuse access to the environment.
+        return undefined;
+    }
+}
+
+function terminalHasColors(level: LogLevel): boolean {
+    const forced = readEnv("FORCE_COLOR");
+    if (forced !== undefined) return forced !== "0" && forced !== "false";
+    if (readEnv("NO_COLOR") !== undefined) return false;
+    try {
+        // console.warn and console.error write to stderr, the other methods to stdout.
+        const stream = readProcess()?.[level === "warn" || level === "error" ? "stderr" : "stdout"];
+        return isObject(stream) && stream.isTTY === true;
+    } catch {
+        return false;
+    }
+}
+
+function padded(value: number, length: number): string {
+    return String(value).padStart(length, "0");
+}
+
+function clockTime(timestamp: number): string {
+    const date = new Date(timestamp);
+    const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map((part) => padded(part, 2)).join(":");
+    return `${time}.${padded(date.getMilliseconds(), 3)}`;
+}
+
+function isPresent(part: string | undefined): part is string {
+    return part !== undefined;
+}
+
+function paint(text: string, code: string): string {
+    return `\u001B[${code}m${text}\u001B[0m`;
+}
+
+/** The properties as one object, and a caught error on its own so that the console prints its stack. */
+function trailingArguments(properties: Record<string, unknown>): unknown[] {
+    const { error, ...others } = properties;
+    if (!(error instanceof Error)) return Object.keys(properties).length > 0 ? [properties] : [];
+    return Object.keys(others).length > 0 ? [others, error] : [error];
+}
+
+function layOut(record: LogRecord, options: ConsoleSinkOptions): unknown[] {
+    const inBrowser = typeof document !== "undefined";
+    const colors = options.colors ?? "auto";
+    const colored = colors === "auto" ? inBrowser || terminalHasColors(record.level) : colors;
+
+    const time = (options.timestamps ?? !inBrowser) ? clockTime(record.timestamp) : undefined;
+    const level = record.level.toUpperCase().padEnd(5);
+    const category = record.category.length > 0 ? `[${record.category.join(".")}]` : undefined;
+    const trailing = trailingArguments(record.properties);
+
+    if (colored && inBrowser) {
+        const prefix = [time, level, category].filter(isPresent).join(" ").trimEnd();
+        return ["%c%s%c %s", `color: ${cssColors[record.level]}`, prefix, "", record.message, ...trailing];
+    }
+
+    const parts = colored
+        ? [
+              time === undefined ? undefined : paint(time, ansiDim),
+              paint(level, ansiColors[record.level]),
+              category === undefined ? undefined : paint(category, ansiDim),
+          ]
+        : [time, level, category];
+    const line = [...parts, record.message].filter(isPresent).join(" ");
+    // With more arguments the console reads the first one as a format string, and the message is not one.
+    return trailing.length > 0 ? ["%s", line, ...trailing] : [line];
+}
 
 /**
- * Writes records to the console with the method that matches the level. Outside a browser each line starts
- * with the time and the level, which a terminal does not show the way developer tools do.
+ * Writes records to the console with the method that matches the level, as
+ * `12:30:01.123 WARN  [app.orders] Order 1042 is late { OrderId: 1042 }`. The properties are passed as an object,
+ * so developer tools keep them expandable and Node inspects them.
  */
-export function getConsoleSink(): Sink {
+export function getConsoleSink(options: ConsoleSinkOptions = {}): Sink {
     return (record) => {
-        const category = record.category.length > 0 ? `[${record.category.join(".")}] ` : "";
-        const stamp =
-            typeof document === "undefined"
-                ? `${new Date(record.timestamp).toISOString()} ${record.level.toUpperCase().padEnd(5)} `
-                : "";
-        const text = `${stamp}${category}${record.message}`;
-        // Properties are passed as an object so developer tools keep them expandable and Node inspects them.
-        if (Object.keys(record.properties).length > 0) console[record.level](text, record.properties);
-        else console[record.level](text);
+        const format = options.format;
+        console[record.level](...(format === undefined ? layOut(record, options) : format(record)));
     };
 }

@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint, RuleTester } from "eslint";
 import { describe, expect, it } from "vitest";
@@ -67,6 +69,7 @@ tester.run("constant-template", ruleNamed("constant-template"), {
         { code: "logger.warn(`Saved order ${orderId}`, { area });", errors: [notConstant] },
         { code: "logger.warn(`Took ${end - start} ms`);", errors: [notConstant] },
         { code: "logger.warn(`Order ${a.id} replaces ${b.id}`);", errors: [notConstant] },
+        { code: "logger.warn(`Order {id} is ${state}`);", errors: [notConstant] },
         { code: 'logger.child("orders").warn("Saved order " + orderId);', errors: [notConstant] },
         { code: "function report(message) { ctx.logger.error(message); }", errors: [notConstant] },
         { code: 'let message = "Order is late"; logger.warn(message);', errors: [notConstant] },
@@ -183,6 +186,113 @@ tester.run("placeholder-casing", ruleNamed("placeholder-casing"), {
     ],
 });
 
+function unexpected(method: string, suggestion?: { logger: string; method: string; output: string }) {
+    const suggestions =
+        suggestion === undefined
+            ? []
+            : [
+                  {
+                      messageId: "useLogger",
+                      data: { logger: suggestion.logger, method: suggestion.method },
+                      output: suggestion.output,
+                  },
+              ];
+    return { messageId: "unexpected", data: { method }, suggestions };
+}
+
+tester.run("no-console", ruleNamed("no-console"), {
+    valid: [
+        'log.info("Started");',
+        "console.table(rows);",
+        'console["log"]("Started");',
+        'const console = { log() {} }; console.log("Started");',
+        { code: 'console.error("Could not start");', options: [{ allow: ["error"] }] },
+        { code: 'console.log("Started");', options: [{ methods: ["table"] }] },
+    ],
+    invalid: [
+        {
+            code: 'const log = logger.child("orders"); console.warn("Order is late");',
+            output: 'const log = logger.child("orders"); log.warn("Order is late");',
+            errors: [unexpected("warn")],
+        },
+        {
+            code: 'import { logger } from "./log"; function start() { console.log(`Started`); }',
+            output: 'import { logger } from "./log"; function start() { logger.info(`Started`); }',
+            errors: [unexpected("log")],
+        },
+        {
+            code: "const audit = createAudit(); const log = 1; console.debug('Started');",
+            output: "const audit = createAudit(); const log = 1; audit.debug('Started');",
+            options: [{ logger: "audit" }],
+            errors: [unexpected("debug")],
+        },
+        { code: 'console.warn("Order is late");', output: null, errors: [unexpected("warn")] },
+        { code: 'function log() {} console.warn("Order is late");', output: null, errors: [unexpected("warn")] },
+        {
+            code: 'const log = root; console.warn("Order is late");',
+            output: null,
+            options: [{ logger: "audit" }],
+            errors: [unexpected("warn")],
+        },
+        { code: 'const log = root; console.warn("Order {7} is late");', output: null, errors: [unexpected("warn")] },
+        {
+            code: "const log = root; console.log(`Saved order ${order.id} for ${customer}`);",
+            output: null,
+            errors: [
+                unexpected("log", {
+                    logger: "log",
+                    method: "info",
+                    output: 'const log = root; log.info("Saved order {Id} for {Customer}", { Id: order.id, Customer: customer });',
+                }),
+            ],
+        },
+        {
+            code: 'const logger = root; console.warn("Order is late:", orderId, order.minutes, "min");',
+            output: null,
+            options: [{ placeholderCasing: "camelCase" }],
+            errors: [
+                unexpected("warn", {
+                    logger: "logger",
+                    method: "warn",
+                    output: 'const logger = root; logger.warn("Order is late: {orderId} {minutes} min", { orderId, minutes: order.minutes });',
+                }),
+            ],
+        },
+        {
+            code: 'const log = root; try { save(); } catch (error) { console.error("Could not save order", order.id, error); }',
+            output: null,
+            errors: [
+                unexpected("error", {
+                    logger: "log",
+                    method: "error",
+                    output: 'const log = root; try { save(); } catch (error) { log.error("Could not save order {Id}", error, { Id: order.id }); }',
+                }),
+            ],
+        },
+        {
+            code: 'const log = root; promise.catch((err) => console.error("Could not save", err));',
+            output: null,
+            errors: [
+                unexpected("error", {
+                    logger: "log",
+                    method: "error",
+                    output: 'const log = root; promise.catch((err) => log.error("Could not save", err));',
+                }),
+            ],
+        },
+        { code: 'const log = root; console.log("Took", end - start);', output: null, errors: [unexpected("log")] },
+        { code: 'const log = root; console.log("Took %d ms", elapsed);', output: null, errors: [unexpected("log")] },
+        { code: "const log = root; console.log(order);", output: null, errors: [unexpected("log")] },
+        { code: 'const log = root; console.log("Loaded", ...orders);', output: null, errors: [unexpected("log")] },
+        {
+            code: 'const log = root; console.trace("Started");',
+            output: null,
+            options: [{ methods: ["trace"] }],
+            errors: [unexpected("trace")],
+        },
+    ],
+});
+
 describe("placeholder grammar", () => {
     it.each([
         "Order {OrderId} is {MinutesLate} minutes late",
@@ -206,7 +316,9 @@ describe("placeholder grammar", () => {
 
 describe("lint plugin", () => {
     const fixture = fileURLToPath(new URL("fixtures/logging.js", import.meta.url));
-    const expectedRules = ["constant-template", "placeholders-have-properties", "placeholder-casing"];
+    const expectedRules = ["constant-template", "placeholders-have-properties", "placeholder-casing", "no-console"];
+    const oxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
+    const oxlintConfig = fileURLToPath(new URL("fixtures/oxlintrc.json", import.meta.url));
 
     it("carries the package version", () => {
         const manifest: unknown = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -224,11 +336,9 @@ describe("lint plugin", () => {
     });
 
     it("reports the same rules on the fixture under oxlint, loaded from the built package as a JS plugin", () => {
-        const oxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
-        const config = fileURLToPath(new URL("fixtures/oxlintrc.json", import.meta.url));
         let output: unknown;
         try {
-            output = execFileSync(process.execPath, [oxlint, "-c", config, "--format", "json", fixture], {
+            output = execFileSync(process.execPath, [oxlint, "-c", oxlintConfig, "--format", "json", fixture], {
                 encoding: "utf8",
             });
         } catch (error) {
@@ -246,5 +356,24 @@ describe("lint plugin", () => {
                 : [];
         const codes = diagnostics.map((diagnostic: { code?: unknown }) => diagnostic.code);
         expect(codes).toEqual(expectedRules.map((rule) => `logkit(${rule})`));
+    });
+
+    it("moves a console call to the logger in scope under --fix, in ESLint and in oxlint", async () => {
+        const source = 'const log = { warn() {} };\nconsole.warn("Order is late");\n';
+        const fixed = 'const log = { warn() {} };\nlog.warn("Order is late");\n';
+        const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: [configs.recommended], fix: true });
+        const directory = mkdtempSync(join(tmpdir(), "logkit-lint-"));
+        const file = join(directory, "order.js");
+        try {
+            writeFileSync(file, source);
+            execFileSync(process.execPath, [oxlint, "-c", oxlintConfig, "--fix", file], { encoding: "utf8" });
+
+            const [result] = await eslint.lintText(source);
+
+            expect(result?.output).toBe(fixed);
+            expect(readFileSync(file, "utf8")).toBe(fixed);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
     });
 });
