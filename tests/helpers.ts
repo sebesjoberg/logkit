@@ -60,3 +60,9 @@ function bodyOf(call: Parameters<typeof fetch> | undefined): unknown {
 export function sentBodies(mock: FetchMock): unknown[] {
     return mock.mock.calls.map(bodyOf);
 }
+
+// A streamed request body needs `duplex`, which the DOM library's RequestInit does not declare.
+export function streamedPost(body: ReadableStream<Uint8Array>): RequestInit {
+    const init = { method: "POST", headers: { "Content-Type": "application/json" }, body, duplex: "half" };
+    return init;
+}
