@@ -4,7 +4,8 @@
     "description": "TypeDoc for the API reference. It has its own install because TypeDoc needs the TypeScript 6 compiler API, which TypeScript 7 does not have.",
     "type": "module",
     "scripts": {
-        "docs": "typedoc"
+        "docs": "typedoc --plugin typedoc-plugin-markdown --out ../../docs-api",
+        "docs:site": "typedoc --out ../../docs-site"
     },
     "devDependencies": {
         "typedoc": "^0.28.20",

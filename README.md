@@ -45,7 +45,8 @@ try {
 ## Features
 
 - No dependencies and no peer dependencies.
-- One entry point for the browser and for Node, Deno, Bun and workers.
+- One main entry point for the browser and for Node, Deno, Bun and workers, and a `./node` entry point for
+  properties that follow an asynchronous call chain.
 - Message templates with `{Name}` placeholders, levels, categories and child loggers, with methods named as on
   `console`.
 - Built-in sinks: console, batched JSON to your own backend, OTLP/HTTP to a collector, and memory for tests.
@@ -62,6 +63,7 @@ try {
 - [Getting started](https://github.com/sebesjoberg/logkit/wiki/Getting-Started)
 - [Sinks](https://github.com/sebesjoberg/logkit/wiki/Sinks)
 - [Writing a sink](https://github.com/sebesjoberg/logkit/wiki/Writing-a-Sink)
+- [Context and redaction](https://github.com/sebesjoberg/logkit/wiki/Context-and-Redaction)
 - [Tracing](https://github.com/sebesjoberg/logkit/wiki/Tracing)
 - [Backend endpoint](https://github.com/sebesjoberg/logkit/wiki/Backend-Endpoint)
 - [Browser and server](https://github.com/sebesjoberg/logkit/wiki/Browser-and-Server)
@@ -69,6 +71,8 @@ try {
 - Recipes for the backend endpoint: [Express](https://github.com/sebesjoberg/logkit/wiki/Recipe-Express),
   [Hono](https://github.com/sebesjoberg/logkit/wiki/Recipe-Hono) and
   [ASP.NET Core](https://github.com/sebesjoberg/logkit/wiki/Recipe-ASP.NET-Core)
+- [API reference](https://sebesjoberg.github.io/logkit/) for the five entry points
+- [Path to 1.0](https://github.com/sebesjoberg/logkit/wiki/Stability)
 
 Try it: [logkit-demo](https://github.com/sebesjoberg/logkit-demo) is a runnable page with a relay and end-to-end
 tests.
@@ -80,7 +84,7 @@ and conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Releasing
 
-Releases are automated in CI. Run the [Prepare release](https://github.com/sebesjoberg/logkit/actions/workflows/prepare-release.yml) action, pick `patch`, `minor` or `major`, and merge the pull request it opens. CI then stages the version on npm, tags the commit and creates the GitHub release. A maintainer approves the staged version on npmjs.com; until then it cannot be installed.
+Releases are automated in CI. Run the [Prepare release](https://github.com/sebesjoberg/logkit/actions/workflows/prepare-release.yml) action, pick `patch`, `minor` or `major`, and on the pull request it opens click **Approve workflows to run**, then merge it. CI then stages the version on npm, tags the commit and creates the GitHub release. A maintainer approves the staged version on npmjs.com; until then it cannot be installed.
 
 Versions follow [Semantic Versioning](https://semver.org/). The details are on the [Releasing](https://github.com/sebesjoberg/logkit/wiki/Releasing) wiki page.
 

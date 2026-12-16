@@ -21,17 +21,23 @@ when the container is created.
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | `npm run build`         | Compile to `dist`.                                                                   |
 | `npm run lint`          | Build, then run oxlint (with the package's own rules) and the format check.          |
-| `npm run lint:fix`      | Apply every automatic lint fix and format. Needs `dist`: build first.                |
+| `npm run lint:fix`      | Build, then apply every automatic lint fix and format.                               |
 | `npm run typecheck`     | Build, then type-check the sources, the tests and two consumer fixtures.             |
 | `npm test`              | Build, then run the unit tests in a browser-like environment and in Node.            |
 | `npm run check:package` | Pack the package, then check the tarball with publint and Are the types wrong.       |
 | `npm run size`          | Build, then fail if an entry point, minified and gzipped, is over its budget.        |
 | `npm run smoke`         | Build, then run the built package in plain Node against a local HTTP server.         |
 | `npm run docs:api`      | Write the API reference as markdown to `docs-api/`. A broken TSDoc comment fails it. |
-| `npm run check`         | All of the above except `lint:fix`. Run it before you open a pull request.           |
+| `npm run docs:site`     | Write the API reference as a static site to `docs-site/`.                            |
+| `npm run check`         | All of the above except `lint:fix` and `docs:site`. Run it before a pull request.    |
 
-`docs-api/` is not committed. TypeDoc has its own install in `scripts/docs-api`, because it needs the TypeScript 6
-compiler API; `npm run docs:api` installs it.
+`docs-api/` and `docs-site/` are not committed. TypeDoc has its own install in `scripts/docs-api`, because it needs
+the TypeScript 6 compiler API; both scripts install it. The **Docs** workflow builds the site on every push to
+`main` and deploys it to <https://sebesjoberg.github.io/logkit/>.
+
+oxlint loads the package's own lint rules from `dist/lint.js`, which is why `lint` builds first. All four rules
+apply to `src`. `src/console-sink.ts` is the one file that writes to the console; the rule is off for it in
+`.oxlintrc.json`.
 
 The size budgets are in `scripts/size.mjs`. Raise one only together with the change that needs it, and say why in the
 pull request.

@@ -1,9 +1,13 @@
 {
     "$schema": "https://typedoc.org/schema.json",
-    "plugin": ["typedoc-plugin-markdown"],
-    "entryPoints": ["../../src/index.ts", "../../src/otlp.ts", "../../src/server.ts", "../../src/lint.ts"],
+    "entryPoints": [
+        "../../src/index.ts",
+        "../../src/otlp.ts",
+        "../../src/server.ts",
+        "../../src/node.ts",
+        "../../src/lint.ts"
+    ],
     "tsconfig": "tsconfig.json",
-    "out": "../../docs-api",
     "name": "@sebesjoberg/logkit",
     "readme": "none",
     "treatWarningsAsErrors": true
