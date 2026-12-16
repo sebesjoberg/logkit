@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createBatchingSink, getHttpSink, toJsonSafe } from "../src/index.js";
-import type { BatchingSink, SendOutcome } from "../src/index.js";
-import { fetchReturning, logRecord } from "./helpers.js";
+import { createBatchingSink, createLogger, getHttpSink, getHttpSinks, toJsonSafe } from "../src/index.js";
+import type { BatchingSink, CombinedSinks, SendOutcome } from "../src/index.js";
+import { fetchReturning, logRecord, spanRecord } from "./helpers.js";
 
 const sinks: BatchingSink[] = [];
+const pairs: CombinedSinks[] = [];
 
 function createSink(options: Partial<Parameters<typeof getHttpSink>[0]> = {}): BatchingSink {
     const sink = getHttpSink({ url: "/api/logs", ...options });
@@ -18,6 +19,7 @@ function setVisibility(state: DocumentVisibilityState): void {
 
 afterEach(() => {
     for (const sink of sinks.splice(0)) sink.dispose();
+    for (const pair of pairs.splice(0)) pair.dispose();
     Reflect.deleteProperty(document, "visibilityState");
     Reflect.deleteProperty(navigator, "sendBeacon");
 });
@@ -123,6 +125,48 @@ describe("page leave", () => {
         window.dispatchEvent(new Event("pagehide"));
 
         expect(send).toHaveBeenCalledWith(JSON.stringify({ lines: ["warn: leaving"], dropped: 0 }));
+    });
+});
+
+describe("page leave with combined sinks", () => {
+    it("sends queued records and spans in one beacon when the page is hidden", () => {
+        const fetch = fetchReturning(204);
+        const sendBeacon = vi.fn<Navigator["sendBeacon"]>(() => true);
+        navigator.sendBeacon = sendBeacon;
+        const pair = getHttpSinks({ url: "/api/logkit", fetch });
+        pairs.push(pair);
+
+        pair.logs(logRecord());
+        pair.spans(spanRecord());
+        setVisibility("hidden");
+
+        expect(fetch).not.toHaveBeenCalled();
+        expect(sendBeacon).toHaveBeenCalledTimes(1);
+        const [url, body] = sendBeacon.mock.calls[0] ?? [];
+        expect(url).toBe("/api/logkit");
+        expect(typeof body === "string" ? JSON.parse(body) : undefined).toMatchObject({
+            records: [{ message: "Order 42 is late" }],
+            spans: [{ name: "GET" }],
+        });
+    });
+
+    it("still sends spans on page hide after the logger that owns the log sink is disposed", async () => {
+        const sendBeacon = vi.fn<Navigator["sendBeacon"]>(() => true);
+        navigator.sendBeacon = sendBeacon;
+        const pair = getHttpSinks({ url: "/api/logkit", fetch: fetchReturning(204) });
+        pairs.push(pair);
+        const logger = createLogger({ sinks: [pair.logs] });
+
+        await logger.dispose();
+        pair.spans(spanRecord({ name: "late" }));
+        window.dispatchEvent(new Event("pagehide"));
+
+        expect(sendBeacon).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(String(sendBeacon.mock.calls[0]?.[1]))).toEqual({
+            context: {},
+            dropped: 0,
+            spans: [spanRecord({ name: "late" })],
+        });
     });
 });
 

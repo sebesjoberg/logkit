@@ -43,7 +43,7 @@ Everything in a batch comes from a browser you do not control.
 
 `createRelayHandler` is an endpoint that follows these rules for you. It takes a web `Request` and returns a
 `Response`, and it accepts both log batches and the span batches described under [Spans](#spans), at one URL. A
-body may also hold both, `records` and `spans` side by side; see [Spans](#spans).
+body may also hold both, `records` and `spans` side by side, as `getHttpSinks` posts them; see [Spans](#spans).
 
 ```ts
 import { createRelayHandler } from "@sebesjoberg/logkit/server";
@@ -254,10 +254,15 @@ server knows. `toOtlpLogs` is exported here as well; see [[Sinks]].
 }
 ```
 
+`getHttpSinks` posts records and spans to one URL in one body, `{ context, dropped, records, spans }`, and leaves
+out an array that is empty. Its `dropped` counts the records and spans it discarded, together.
+
 A body may hold `records` and `spans` together, which `createRelayHandler` reads as a log batch and a span batch
 sharing `context`. It answers 400, and delivers nothing, when either part is invalid or has nowhere to go. The
 body's one `dropped` is counted with the records; the spans get 0. Each part is delivered even when the other
-fails, and `onError` gets the first failure. A body with neither array is read as a log batch, as before.
+fails, and `onError` gets the first failure. A body with neither array is read as a log batch, as before. An
+endpoint of your own that takes what `getHttpSinks` posts must read both arrays, and must not take a body without
+`records` for a log batch.
 
 The rules for the endpoint above apply unchanged. Validate with `parseSpanBatch` and forward with
 `batchToOtlpTraces` to the collector's `/v1/traces`:

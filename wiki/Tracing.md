@@ -128,6 +128,7 @@ A span sink is a function that takes a span: `(span: SpanRecord) => void`.
 | Sink                           | Import from                | What it does                                                            |
 | ------------------------------ | -------------------------- | ----------------------------------------------------------------------- |
 | `getHttpSpanSink(options)`     | `@sebesjoberg/logkit`      | Posts batches as JSON to your own backend; see [[Backend Endpoint]].    |
+| `getHttpSinks(options).spans`  | `@sebesjoberg/logkit`      | The same, in one batch with the records of its log sink.                |
 | `getOtlpHttpSpanSink(options)` | `@sebesjoberg/logkit/otlp` | Posts batches as OTLP/HTTP JSON to a collector's `/v1/traces`.          |
 | `getMemorySpanSink(options?)`  | `@sebesjoberg/logkit`      | Keeps the latest spans (`maxSpans`, default 100) in `spans`, for tests. |
 
@@ -148,9 +149,13 @@ export const spans = getOtlpHttpSpanSink({
 - Queued spans are sent when the page is hidden, as queued records are.
 - No logger owns a span sink, so nothing flushes it for you. Before the application stops, call
   `await spans.flush()` and then `spans.dispose()`.
+- The span sink of `getHttpSinks` shares one batch with its log sink, so records and spans leave in the same
+  requests. Flushing the logger sends the spans too. Disposing the logger does not stop the span sink: the batch
+  is released when both sinks are disposed. Call `await sinks.flush()` and `sinks.dispose()` on the pair; see
+  [[Sinks]].
 - Give a span sink the plain `fetch`, which is the default, not a traced one: its own requests would make spans.
-- `getHttpSpanSink` reports the spans it had to discard in `dropped`. `getOtlpHttpSpanSink` does not report
-  them.
+- `getHttpSpanSink` reports the spans it had to discard in `dropped`, and `getHttpSinks` counts them there with
+  the records. `getOtlpHttpSpanSink` does not report them.
 - `toOtlpTraces(spans, resource, options?)`, from `@sebesjoberg/logkit/otlp`, maps spans to the OTLP request
   body without sending it. Its `attributes` option is set on every span after the span's own attributes.
 - To send spans somewhere else, write a function, or build a batched one with

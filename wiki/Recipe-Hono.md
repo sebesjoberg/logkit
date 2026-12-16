@@ -46,16 +46,16 @@ forward is not cut short: `relay(c.req.raw, c.executionCtx)`. That line was not 
 ## In the browser
 
 ```ts
-import { createLogger, createTracedFetch, getHttpSink, getHttpSpanSink } from "@sebesjoberg/logkit";
+import { createLogger, createTracedFetch, getHttpSinks } from "@sebesjoberg/logkit";
 
-const spans = getHttpSpanSink({ url: "/api/logkit" });
+const sinks = getHttpSinks({ url: "/api/logkit" });
 
-export const logger = createLogger({ category: "app", sinks: [getHttpSink({ url: "/api/logkit" })] });
-export const tracedFetch = createTracedFetch({ logger, spans });
+export const logger = createLogger({ category: "app", sinks: [sinks.logs] });
+export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
 ```
 
-Records and spans go to the same URL. A request made with `tracedFetch` that fails is logged with the trace id
-of its span, so the two can be found together.
+Records and spans go to the same URL, in one batch. A request made with `tracedFetch` that fails is logged with
+the trace id of its span, so the two can be found together.
 
 ## What this does not do
 

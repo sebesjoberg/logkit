@@ -39,13 +39,13 @@ describe("app sinks", () => {
         sinks.logs(logRecord());
         sinks.spans(spanRecord());
         await sinks.flush();
-        sinks.logs.dispose();
+        sinks.dispose();
 
         expect(fetch).not.toHaveBeenCalled();
     });
 
     it.runIf(!onServer)(
-        "post both kinds of batch to the relay in a browser, without asking for the collector",
+        "post records and spans to the relay in one batch in a browser, without asking for the collector",
         async () => {
             const fetch = fetchReturning(204);
             vi.stubGlobal("fetch", fetch);
@@ -55,14 +55,15 @@ describe("app sinks", () => {
             sinks.logs(logRecord());
             sinks.spans(spanRecord());
             await sinks.flush();
-            sinks.logs.dispose();
-            sinks.spans.dispose();
+            sinks.dispose();
 
             expect(otlpEndpoint).not.toHaveBeenCalled();
-            expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/logkit", "/api/logkit"]);
+            expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/logkit"]);
             expect(sentBodies(fetch)).toEqual([
-                expect.objectContaining({ records: [expect.objectContaining({ message: "Order 42 is late" })] }),
-                expect.objectContaining({ spans: [spanRecord()] }),
+                expect.objectContaining({
+                    records: [expect.objectContaining({ message: "Order 42 is late" })],
+                    spans: [spanRecord()],
+                }),
             ]);
         },
     );
@@ -74,8 +75,7 @@ describe("app sinks", () => {
 
         sinks.logs(logRecord());
         await sinks.flush();
-        sinks.logs.dispose();
-        sinks.spans.dispose();
+        sinks.dispose();
 
         expect(fetch).toHaveBeenCalledWith("/telemetry", expect.anything());
     });

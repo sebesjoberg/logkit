@@ -104,7 +104,10 @@ When `otlpEndpoint` returns `undefined`, the server sends nothing, which suits d
 | `otlpHeaders`        | none            | `() => Record<string, string>`: the collector's credentials.          |
 | `relayUrl`           | `"/api/logkit"` | Where the browser posts.                                              |
 
-It returns `{ logs, spans, flush }`. The relay handler and its options are described in [[Backend Endpoint]].
+It returns `{ logs, spans, flush, dispose }`. In a browser these are the sinks of `getHttpSinks`: records and
+spans share one batch, so the page sends one request, and one beacon when it is hidden, for both. On a server
+they are two OTLP sinks, because a collector takes logs and traces at two URLs. `flush()` and `dispose()` act on
+both sinks. The relay handler and its options are described in [[Backend Endpoint]].
 
 ### One trace from the browser to the server
 
