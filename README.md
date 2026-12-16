@@ -436,6 +436,15 @@ Requires Node 24 or later. The code is compiled and type-checked with TypeScript
 | `npm run lint:fix`  | Apply lint fixes and format.       |
 | `npm run format`    | Format with oxfmt.                 |
 
+### Releasing
+
+1. Set the new `version` in `package.json` and in `meta` in `src/lint.ts`, and merge that to `main`.
+2. Push a tag `vX.Y.Z` that matches the version.
+3. The `Publish` workflow runs the checks and publishes to npm with trusted publishing, with provenance.
+
+The first version is published by hand with `npm publish --access public`: a trusted publisher can only be set up
+for a package that already exists on npm.
+
 ## License
 
 [MIT](LICENSE)
