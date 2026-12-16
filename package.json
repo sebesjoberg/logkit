@@ -1,6 +1,6 @@
 {
     "name": "@sebesjoberg/logkit",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Dependency-free structured logging for TypeScript in the browser and on the server: a logger with console, batching HTTP and OTLP sinks, W3C trace context on fetch, helpers for the receiving endpoint and lint rules for message templates.",
     "keywords": [
         "browser",
