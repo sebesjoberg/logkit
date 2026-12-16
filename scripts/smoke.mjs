@@ -50,10 +50,20 @@ const tracedFetch = createTracedFetch({ spans, propagateTo: () => true });
 await tracedFetch(`${url}?token=secret`, { method: "POST", body: "{}" });
 await spans.flush();
 spans.dispose();
+
+const faro = entries["./faro"].getFaroSinks({ url, app: { name: "smoke" } });
+createLogger({ category: "smoke", sinks: [faro.logs] }).info("Faro {Kind}", { Kind: "log" });
+await createTracedFetch({ spans: faro.spans, propagateTo: () => true })(url);
+await faro.flush();
+faro.dispose();
 await new Promise((done) => server.close(done));
 
 assert.equal(memory.records.length, 1, "the memory sink kept one record");
-assert.equal(bodies.length, 3, "the HTTP sink, the traced fetch and the span sink each sent one request");
+assert.equal(bodies.length, 5, "the HTTP sink, two traced fetches, the span sink and the Faro sinks sent requests");
+const payload = JSON.parse(bodies[4]);
+assert.equal(payload.meta.app.name, "smoke", "the Faro payload names the app");
+assert.equal(payload.logs[0].message, "Faro log", "the Faro payload carries the log");
+assert.equal(payload.traces.resourceSpans[0].scopeSpans[0].spans.length, 1, "the Faro payload carries the span");
 const batch = entries["./server"].parseSpanBatch(bodies[2]);
 assert.ok(batch.ok && batch.batch.spans.length === 1 && batch.rejected === 0, "the span batch is valid");
 assert.equal(batch.batch.spans[0].attributes["url.full"], url, "the span has the URL without its query string");

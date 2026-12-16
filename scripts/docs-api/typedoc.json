@@ -3,6 +3,7 @@
     "entryPoints": [
         "../../src/index.ts",
         "../../src/otlp.ts",
+        "../../src/faro.ts",
         "../../src/server.ts",
         "../../src/node.ts",
         "../../src/lint.ts"

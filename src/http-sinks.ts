@@ -1,8 +1,10 @@
+import type { BatchOptions } from "./batcher.js";
 import type { HttpSinkOptions } from "./http-sink.js";
 import { resolveContext, toWireRecord, toWireSpan } from "./serialize.js";
 import { createBatchingSink } from "./sink.js";
 import type { BatchingSink } from "./sink.js";
 import { createFetchTransport, withFetchableUrl } from "./transport.js";
+import type { TransportOptions } from "./transport.js";
 import type { LogRecord, SpanRecord, WireRecord } from "./types.js";
 
 /** A log sink and a span sink that share one batch: one queue, one timer and one request for both kinds. */
@@ -20,37 +22,37 @@ export interface CombinedSinks {
     dispose(): void;
 }
 
-type Item = { record: WireRecord } | { span: SpanRecord };
-type Input = { record: LogRecord } | { span: SpanRecord };
+export interface CombinedSinksConfig<L, S> {
+    /** Beacons carry `application/json` when true, and the CORS-safelisted `text/plain` otherwise. */
+    beaconAsJson: boolean;
+    /** Converts a log record to the item that is queued. */
+    mapRecord: (record: LogRecord) => L;
+    /** Converts a span to the item that is queued. */
+    mapSpan: (span: SpanRecord) => S;
+    /** Builds one request body. `dropped` counts the records and spans discarded since the previous body. */
+    serialize: (records: L[], spans: S[], dropped: number) => string;
+}
 
-/**
- * A log sink and a span sink that post to one URL in one batch, `{ context, dropped, records, spans }`, with an
- * empty array left out. `createRelayHandler` reads such a body. `maxBatchSize` and `maxQueueSize` count records
- * and spans together, and `dropped` counts both. Flushing either sink flushes the shared batch. Disposing one
- * sink stops what is written to it; the batch is sent and released once both are disposed, or by `dispose`.
- */
-export function getHttpSinks(options: HttpSinkOptions): CombinedSinks {
+/** The shared batch and lifecycle behind `getHttpSinks`, for a body of another shape. */
+export function createCombinedSinks<L, S>(
+    options: BatchOptions & TransportOptions,
+    config: CombinedSinksConfig<L, S>,
+): CombinedSinks {
+    type Item = { record: L } | { span: S };
+    type Input = { record: LogRecord } | { span: SpanRecord };
     const shared = createBatchingSink<Item, Input>({
         ...options,
-        ...createFetchTransport({ ...options, beaconAsJson: false }),
+        ...createFetchTransport({ ...options, beaconAsJson: config.beaconAsJson }),
         map: (input) =>
-            "record" in input
-                ? { record: toWireRecord(input.record, options.limits) }
-                : { span: toWireSpan(input.span) },
+            "record" in input ? { record: config.mapRecord(input.record) } : { span: config.mapSpan(input.span) },
         serialize: (items, dropped) => {
-            const records: WireRecord[] = [];
-            const spans: SpanRecord[] = [];
+            const records: L[] = [];
+            const spans: S[] = [];
             for (const item of items) {
                 if ("record" in item) records.push(item.record);
                 else spans.push(item.span);
             }
-            // JSON leaves out a field whose value is undefined.
-            return JSON.stringify({
-                context: resolveContext(options.context),
-                dropped,
-                records: records.length > 0 ? records : undefined,
-                spans: spans.length > 0 ? spans : undefined,
-            });
+            return config.serialize(records, spans, dropped);
         },
     });
     // The batch is disposed with the second sink, so disposing the logger does not discard the spans still to come.
@@ -80,4 +82,26 @@ export function getHttpSinks(options: HttpSinkOptions): CombinedSinks {
             spans.dispose();
         },
     };
+}
+
+/**
+ * A log sink and a span sink that post to one URL in one batch, `{ context, dropped, records, spans }`, with an
+ * empty array left out. `createRelayHandler` reads such a body. `maxBatchSize` and `maxQueueSize` count records
+ * and spans together, and `dropped` counts both. Flushing either sink flushes the shared batch. Disposing one
+ * sink stops what is written to it; the batch is sent and released once both are disposed, or by `dispose`.
+ */
+export function getHttpSinks(options: HttpSinkOptions): CombinedSinks {
+    return createCombinedSinks<WireRecord, SpanRecord>(options, {
+        beaconAsJson: false,
+        mapRecord: (record) => toWireRecord(record, options.limits),
+        mapSpan: toWireSpan,
+        // JSON leaves out a field whose value is undefined.
+        serialize: (records, spans, dropped) =>
+            JSON.stringify({
+                context: resolveContext(options.context),
+                dropped,
+                records: records.length > 0 ? records : undefined,
+                spans: spans.length > 0 ? spans : undefined,
+            }),
+    });
 }

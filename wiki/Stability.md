@@ -21,6 +21,9 @@ compatible addition does the job.
   format span batches are posted in.
 - `sampled`.
 - The `@sebesjoberg/logkit/node` entry point.
+- `getFaroSinks` and the `@sebesjoberg/logkit/faro` entry point, which are new, and the Faro mapping. The receivers
+  that read the payload are young too: the Collector's `faroreceiver` is alpha and Alloy's `otelcol.receiver.faro`
+  is public preview, so what they make of a payload may change.
 - `createRelayHandler`, `toNodeHandler`, `getAppSinks` and `getHttpSinks`, which are new: their options may be
   renamed or added to.
 - The lint rules: new reports can appear in a minor version, so pin the version if lint failures must not surprise

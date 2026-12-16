@@ -42,6 +42,10 @@
             "types": "./dist/otlp.d.ts",
             "import": "./dist/otlp.js"
         },
+        "./faro": {
+            "types": "./dist/faro.d.ts",
+            "import": "./dist/faro.js"
+        },
         "./server": {
             "types": "./dist/server.d.ts",
             "import": "./dist/server.js"

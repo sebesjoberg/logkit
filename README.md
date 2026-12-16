@@ -56,7 +56,8 @@ OTLP: the properties, the template and the trace id of each record are fields to
   properties that follow an asynchronous call chain.
 - Message templates with `{Name}` placeholders, levels, categories and child loggers, with methods named as on
   `console`.
-- Built-in sinks: console, batched JSON to your own backend, OTLP/HTTP to a collector, and memory for tests.
+- Built-in sinks: console, batched JSON to your own backend, OTLP/HTTP to a collector, Faro's format to a
+  collector's Faro receiver, and memory for tests.
 - `sampled(sink, { rate })` passes on a share of the `debug` and `info` records of a busy category; `warn` and
   `error` always pass.
 - Console lines with the time, level and category, coloured by level in a terminal and in developer tools.
@@ -87,7 +88,9 @@ OTLP: the properties, the template and the trace id of each record are fields to
   [Next.js](https://github.com/sebesjoberg/logkit/wiki/Recipe-Next.js),
   [TanStack Start](https://github.com/sebesjoberg/logkit/wiki/Recipe-TanStack-Start) and
   [ASP.NET Core](https://github.com/sebesjoberg/logkit/wiki/Recipe-ASP.NET-Core)
-- [API reference](https://sebesjoberg.github.io/logkit/) for the five entry points
+- [Recipe for a collector's Faro receiver](https://github.com/sebesjoberg/logkit/wiki/Recipe-Faro-Receiver), with
+  no backend endpoint
+- [API reference](https://sebesjoberg.github.io/logkit/) for the six entry points
 - [Path to 1.0](https://github.com/sebesjoberg/logkit/wiki/Stability)
 
 Try it: [logkit-demo](https://github.com/sebesjoberg/logkit-demo) is a runnable page with a relay and end-to-end

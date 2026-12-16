@@ -17,6 +17,7 @@
 - [[Express|Recipe Express]]
 - [[Fastify|Recipe Fastify]]
 - [[ASP.NET Core|Recipe ASP.NET Core]]
+- [[Faro Receiver|Recipe Faro Receiver]]
 
 **Reference**
 

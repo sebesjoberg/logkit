@@ -18,7 +18,8 @@ the backend endpoint that receives browser logs, and ships lint rules for messag
 
 ## Recipes
 
-Complete endpoints that receive the browser's log records and spans.
+Complete endpoints that receive the browser's log records and spans, and a collector that receives them
+with no endpoint.
 
 - [[Next.js|Recipe Next.js]]: one `log.ts` and an App Router route handler.
 - [[TanStack Start|Recipe TanStack Start]]: one `log.ts` and a server route.
@@ -27,10 +28,12 @@ Complete endpoints that receive the browser's log records and spans.
 - [[Fastify|Recipe Fastify]]: the relay handler behind `toNodeHandler`, in a plugin of its own.
 - [[ASP.NET Core|Recipe ASP.NET Core]]: a minimal API in C# that logs through `ILogger` and passes spans on,
   or passes both on to the collector.
+- [[Faro Receiver|Recipe Faro Receiver]]: records and spans in one request straight to a collector's Faro
+  receiver, with no route on your server.
 
 ## Reference
 
-- [API reference](https://sebesjoberg.github.io/logkit/): every export of the five entry points, generated from the
+- [API reference](https://sebesjoberg.github.io/logkit/): every export of the six entry points, generated from the
   source.
 - [[Backend Endpoint]]: the wire format, the relay handler and how to receive a batch safely.
 - [[Browser and Server]]: what differs between runtimes.
