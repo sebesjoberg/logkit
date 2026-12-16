@@ -3,7 +3,7 @@ import { resolveContext, toWireRecord } from "./serialize.js";
 import type { SerializeLimits } from "./serialize.js";
 import { createBatchingSink } from "./sink.js";
 import type { BatchingSink } from "./sink.js";
-import { createFetchTransport } from "./transport.js";
+import { createFetchTransport, withFetchableUrl } from "./transport.js";
 import type { TransportOptions } from "./transport.js";
 import type { WireBatch, WireRecord } from "./types.js";
 
@@ -19,7 +19,7 @@ export interface HttpSinkOptions extends BatchOptions, TransportOptions {
  * Batches are flushed by size, by interval and when the page is hidden.
  */
 export function getHttpSink(options: HttpSinkOptions): BatchingSink {
-    return createBatchingSink<WireRecord>({
+    const sink = createBatchingSink<WireRecord>({
         ...options,
         ...createFetchTransport({ ...options, beaconAsJson: false }),
         map: (record) => toWireRecord(record, options.limits),
@@ -28,4 +28,5 @@ export function getHttpSink(options: HttpSinkOptions): BatchingSink {
             return JSON.stringify(batch);
         },
     });
+    return withFetchableUrl(sink, options);
 }

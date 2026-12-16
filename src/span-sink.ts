@@ -2,7 +2,7 @@ import type { BatchOptions } from "./batcher.js";
 import { resolveContext, toWireSpan } from "./serialize.js";
 import { createBatchingSink } from "./sink.js";
 import type { BatchingSink } from "./sink.js";
-import { createFetchTransport } from "./transport.js";
+import { createFetchTransport, withFetchableUrl } from "./transport.js";
 import type { TransportOptions } from "./transport.js";
 import type { SpanRecord, WireSpanBatch } from "./types.js";
 
@@ -16,7 +16,7 @@ export interface HttpSpanSinkOptions extends BatchOptions, TransportOptions {
  * Batches are flushed by size, by interval and when the page is hidden.
  */
 export function getHttpSpanSink(options: HttpSpanSinkOptions): BatchingSink<SpanRecord> {
-    return createBatchingSink<SpanRecord, SpanRecord>({
+    const sink = createBatchingSink<SpanRecord, SpanRecord>({
         ...options,
         ...createFetchTransport({ ...options, beaconAsJson: false }),
         map: toWireSpan,
@@ -25,4 +25,5 @@ export function getHttpSpanSink(options: HttpSpanSinkOptions): BatchingSink<Span
             return JSON.stringify(batch);
         },
     });
+    return withFetchableUrl(sink, options);
 }
