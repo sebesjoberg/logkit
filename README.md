@@ -1,65 +1,105 @@
 # web-logkit
 
-A small browser logging kit built on [LogTape](https://logtape.org/).
+Structured logging for browser apps, with no dependencies.
 
-Your app logs through LogTape. This package adds the parts a browser app needs to get those logs to a backend:
-
-- a batching HTTP sink that posts structured records to your own endpoint,
-- global capture of uncaught errors and unhandled promise rejections, rate-limited,
+- a small logger with `{Name}` message templates, levels and categories,
+- built-in sinks for the console, your own backend (batched JSON), an OTLP collector and memory,
+- a building block for writing your own batched sink,
+- capture of uncaught errors and unhandled promise rejections, rate-limited,
 - W3C trace context (`traceparent`) on `fetch`, with a warning logged when a request fails,
-- an OTLP/HTTP JSON logs sink without the OpenTelemetry SDK,
 - helpers for the backend endpoint that receives the batches.
 
-It has no runtime dependencies. `@logtape/logtape` (2.x) is a peer dependency, so the app and the kit share one
-LogTape instance.
+The package has no dependencies and no peer dependencies, so it adds nothing to audit or keep in step, and the
+logger and its sinks cannot drift apart in version.
+
+A runnable demo with a relay, end-to-end tests and a Grafana stack is in
+[web-logkit-demo](https://github.com/sebesjoberg/web-logkit-demo).
 
 ## Install
 
 ```sh
-npm install web-logkit @logtape/logtape
+npm install web-logkit
 ```
 
 ## Quick start
 
+Create the logger once, in one file of your app:
+
 ```ts
-import { getLogger } from "@logtape/logtape";
-import { configureWebLogging, tracedFetch } from "web-logkit";
+// log.ts
+import { createLogger, getConsoleSink, getHttpSink } from "web-logkit";
 
-await configureWebLogging({
-  console: { level: "debug" },
-  http: {
-    url: "/api/logs",
-    level: "warning",
-    headers: () => ({ "X-CSRF-Token": readCsrfToken() }),
-    context: () => ({ release: "1.4.0", page: location.pathname }),
-  },
+export const logger = createLogger({
+  category: "app",
+  sinks: [
+    { sink: getConsoleSink(), minLevel: "debug" },
+    { sink: getHttpSink({ url: "/api/logs" }), minLevel: "warn" },
+  ],
 });
-
-const logger = getLogger(["shop", "orders"]);
-
-logger.info("Loaded {count} orders", { count: 25 }); // console only
-logger.warn("Order {orderId} is {minutesLate} minutes late", { orderId: 1042, minutesLate: 17 }); // console and backend
-
-const response = await tracedFetch("/api/orders/1042"); // sends traceparent; logs a warning on 5xx or network error
 ```
 
-Uncaught errors and unhandled rejections are logged at `error` level from then on.
+Use it everywhere else:
 
-## API
+```ts
+import { logger } from "./log";
 
-### `web-logkit` (browser)
+const log = logger.child("orders");
 
-**`configureWebLogging(options?): Promise<WebLogging>`**
-A preset over LogTape's `configure`. It replaces any existing LogTape configuration.
+log.info("Loaded {Count} orders", { Count: 25 }); // console only
+log.warn("Order {OrderId} is {MinutesLate} minutes late", { OrderId: 1042, MinutesLate: 17 }); // console and backend
 
-| Option             | Default              | Meaning                                                                                   |
-| ------------------ | -------------------- | ----------------------------------------------------------------------------------------- |
-| `console`          | `{ level: "debug" }` | Console sink and its minimum level. `false` turns it off.                                 |
-| `http`             | none                 | `getHttpSink` options plus `level` (default `"warning"`). Left out: nothing is sent.      |
-| `levelOverrideKey` | `"web-logkit:level"` | `localStorage` key with a level that replaces every sink's minimum. `false` turns it off. |
-| `globalErrors`     | `{}`                 | `installGlobalErrorHandlers` options. `false` leaves the handlers uninstalled.            |
+try {
+  await saveOrder(order);
+} catch (error) {
+  log.error("Could not save order {OrderId}", error, { OrderId: order.id });
+}
+```
 
-The returned handle has `flush()`, `setLevelOverride(level | undefined)`, `getLevelOverride()` and `dispose()`.
+Uncaught errors and unhandled promise rejections are logged through the same logger at `error` level.
+
+## Logger
+
+**`createLogger(options): RootLogger`**
+Each logger owns its sinks. Loggers created separately share nothing, and there is no global state.
+
+| Option                | Default              | Meaning                                                                                   |
+| --------------------- | -------------------- | ----------------------------------------------------------------------------------------- |
+| `sinks`               | required             | Each entry is a sink, or `{ sink, minLevel?, categories? }`.                              |
+| `category`            | none                 | Category of the root logger: a string or an array of segments.                            |
+| `minLevel`            | `"debug"`            | Minimum level for sinks that set none.                                                    |
+| `levelOverrideKey`    | `"web-logkit:level"` | `localStorage` key with a level that replaces every sink's minimum. `false` turns it off. |
+| `captureGlobalErrors` | `true`               | `false`, or `installGlobalErrorHandlers` options plus `category` (default `"unhandled"`). |
+
+A sink entry's `categories` is a list of category prefixes: `categories: [["app", "orders"]]` passes records from
+`app.orders` and everything below it.
+
+**Logging methods** mirror `console`, so replacing `console.*` calls is mechanical:
+
+| Method                                | Level                                              |
+| ------------------------------------- | -------------------------------------------------- |
+| `debug(template, properties?)`        | `debug`                                            |
+| `info(template, properties?)`         | `info`                                             |
+| `log(template, properties?)`          | `info`; the same as `info`, as in `console.log`    |
+| `warn(template, properties?)`         | `warn`                                             |
+| `error(template, properties?)`        | `error`                                            |
+| `error(template, error, properties?)` | `error`, with the caught value as property `error` |
+
+- The template is a constant string with `{Name}` placeholders, filled from the properties. Keep values out of
+  the template itself (no string interpolation), so every record from one call site has the same template and the
+  values stay searchable fields. A placeholder without a property is left as written.
+- `error(template, caught)` takes whatever was thrown. A plain object as the second argument is read as
+  properties, so to log a thrown plain object pass a third argument: `log.error("Failed", thrown, {})`.
+- Logging never throws: a value that cannot be rendered becomes a marker, and a sink that throws is contained.
+- `child(subcategory)` returns a logger for a subcategory that writes to the same sinks.
+
+The root logger also has:
+
+| Method                                 | Meaning                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------ |
+| `flush(): Promise<void>`               | Flushes every sink that has a `flush`. Never rejects.                          |
+| `dispose()`                            | Removes the error handlers, disposes the sinks and stops logging.              |
+| `setLevelOverride(level \| undefined)` | Sets or clears the level override, and stores it under the `localStorage` key. |
+| `getLevelOverride()`                   | The override in effect.                                                        |
 
 To turn on verbose logging for one user, run this in their browser console and reload. Remove the key to turn it
 off.
@@ -68,10 +108,29 @@ off.
 localStorage.setItem("web-logkit:level", "debug");
 ```
 
-**`getHttpSink(options): BatchingSink`**
-A LogTape sink for use with your own `configure` call. It also has `flush()`, `drain()` and `dispose()`. LogTape
-flushes it when the configuration is reset, unless you wrap it in `withFilter`, which hides that from LogTape; call
-`flush()` yourself then.
+A record, as sinks receive it:
+
+```ts
+interface LogRecord {
+  timestamp: number; // milliseconds since the Unix epoch
+  level: "debug" | "info" | "warn" | "error";
+  category: readonly string[];
+  template: string; // "Order {OrderId} is {MinutesLate} minutes late"
+  message: string; // "Order 1042 is 17 minutes late"
+  properties: Record<string, unknown>;
+}
+```
+
+## Built-in sinks
+
+| Sink                       | Import from       | What it does                                                                     |
+| -------------------------- | ----------------- | -------------------------------------------------------------------------------- |
+| `getConsoleSink()`         | `web-logkit`      | Writes to `console.debug`, `info`, `warn` or `error` by level.                   |
+| `getHttpSink(options)`     | `web-logkit`      | Posts batches as JSON to your own backend.                                       |
+| `getOtlpHttpSink(options)` | `web-logkit/otlp` | Posts batches as OTLP/HTTP JSON straight to a collector.                         |
+| `getMemorySink(options?)`  | `web-logkit`      | Keeps the latest records in `records`, for tests and for showing them in a page. |
+
+### `getHttpSink(options)`
 
 | Option             | Default  | Meaning                                                                      |
 | ------------------ | -------- | ---------------------------------------------------------------------------- |
@@ -95,57 +154,128 @@ Behaviour worth knowing:
   `navigator.sendBeacon` as `text/plain`. If the browser refuses the beacon, or `headers` is set (a beacon cannot
   carry custom headers), a keepalive `fetch` is used instead.
 - A network error or a 408, 429 or 5xx answer is retried. Any other 4xx answer discards the batch at once.
-- The sink never throws into your code and never logs. Give it the plain `fetch`, not `tracedFetch`, so a failing
+- The sink never throws into your code and never logs. Give it the plain `fetch`, not a traced one, so a failing
   log endpoint does not produce more log records.
 
-**`installGlobalErrorHandlers(options?): () => void`**
-Listens to `error` and `unhandledrejection` on `window` and logs at `error` level with `message`, `source`, `line`,
-`column` and `error`. Returns a function that removes the listeners.
+### `getOtlpHttpSink(options)`
 
-| Option              | Default         | Meaning                                                                     |
-| ------------------- | --------------- | --------------------------------------------------------------------------- |
-| `category`          | `["unhandled"]` | Logger category.                                                            |
-| `maxErrors`         | 10              | Records logged per window. The rest are counted.                            |
-| `windowMs`          | 60000           | Window length. At its end one "Suppressed {count} errors" record is logged. |
-| `ignoreScriptError` | `true`          | Skip the `"Script error."` reported for cross-origin scripts.               |
-| `target`            | `window`        | Where to listen.                                                            |
+Posts an OTLP/HTTP JSON `ExportLogsServiceRequest` to a collector's `/v1/logs`. Options are `url`, `resource`
+(resource attributes such as `service.name`), `context` (scalar fields added to every record of a batch) and the
+batching options of `getHttpSink`. Records the browser discarded are reported as one extra `warn` record. The
+collector must allow the page's origin (CORS). Sending through your own backend is the safer default, see
+[Backend endpoint](#backend-endpoint).
+
+**`toOtlpLogs(records, resource, options?): OtlpLogsRequest`** is the pure mapping. One scope per category (named
+by the category joined with dots), `timeUnixNano` as a string, `severityNumber` and `severityText`, the rendered
+message as `body.stringValue`, properties as typed attributes, the template as `log.record.template`, and
+`traceId` and `spanId` when present. `options.propertyPrefix` prefixes property attributes, and
+`options.attributes` are set last on every record.
+
+### `getMemorySink(options?)`
+
+`maxRecords` (default 100) caps what is kept; the oldest record goes first. The sink has `records` (oldest first)
+and `clear()`.
+
+```ts
+const sink = getMemorySink();
+const logger = createLogger({ sinks: [sink], captureGlobalErrors: false });
+
+saveOrder(logger, order);
+
+expect(sink.records.map((record) => record.message)).toEqual(["Saved order 7"]);
+```
+
+## Writing your own sink
+
+A sink is a function that takes a record. Pass one straight to `createLogger`:
+
+```ts
+import { createLogger, type Sink } from "web-logkit";
+
+const toastSink: Sink = (record) => showToast(record.message);
+
+export const logger = createLogger({
+  sinks: [{ sink: toastSink, minLevel: "error" }],
+});
+```
+
+A sink may throw; the logger contains it and the other sinks still get the record. A record a sink logs while it
+handles one is not handed back to that sink.
+
+If the sink holds records or resources, give the function a `flush(): Promise<void>` and/or a `dispose()`. The
+root logger's `flush()` and `dispose()` call them when they are there (type `FlushableSink`).
+
+For a sink that sends records over the network, build on **`createBatchingSink`**, which the built-in HTTP and
+OTLP sinks are made with. You supply how a record is mapped, how a batch becomes a body and how a body is sent.
+It supplies the queue with its cap, batching by size and interval, retries with backoff, and sending what is
+queued when the page is hidden.
+
+```ts
+import { createBatchingSink, toWireRecord, type WireRecord } from "web-logkit";
+
+export const vendorSink = createBatchingSink<WireRecord>({
+  map: (record) => toWireRecord(record),
+  serialize: (records, dropped) => JSON.stringify({ app: "shop-web", dropped, records }),
+  send: async (body) => {
+    const response = await fetch("https://logs.vendor.example/v1/ingest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Api-Key": vendorKey },
+      body,
+      keepalive: true,
+    });
+    if (response.ok) return "ok";
+    return response.status >= 500 ? "retry" : "drop";
+  },
+});
+```
+
+| Option           | Meaning                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `map`            | `(record) => T`, the item that is queued. A record it throws on is skipped.                          |
+| `serialize`      | `(items, dropped) => string`, one request body. `dropped` counts records discarded since the last.   |
+| `send`           | `(body) => Promise<"ok" \| "retry" \| "drop">`. A rejection counts as `"retry"`.                     |
+| `sendOnPageHide` | `(body) => void`, fire-and-forget delivery when the page is hidden or unloaded. Default: `send`.     |
+| batching options | `maxBatchSize`, `flushIntervalMs`, `maxQueueSize`, `maxPayloadBytes`, `maxAttempts`, `retry*DelayMs` |
+
+**`toWireRecord(record, limits?)`** converts a record to plain JSON data (see [Wire format](#wire-format)), and
+**`toJsonSafe(value, limits?)`** does the same for a single value.
+
+## Errors and trace context
+
+**`installGlobalErrorHandlers(logger, options?): () => void`**
+What `captureGlobalErrors` uses, for installing the handlers yourself. Listens to `error` and `unhandledrejection`
+on `window` and logs to the given logger at `error` level with `message`, `source`, `line`, `column` and `error`.
+Returns a function that removes the listeners.
+
+| Option              | Default  | Meaning                                                                     |
+| ------------------- | -------- | --------------------------------------------------------------------------- |
+| `maxErrors`         | 10       | Records logged per window. The rest are counted.                            |
+| `windowMs`          | 60000    | Window length. At its end one "Suppressed {count} errors" record is logged. |
+| `ignoreScriptError` | `true`   | Skip the `"Script error."` reported for cross-origin scripts.               |
+| `target`            | `window` | Where to listen.                                                            |
 
 Identical consecutive errors are logged once per window and counted in the same summary.
 
-**`createTracedFetch(options?): typeof fetch`** and **`tracedFetch`**
+**`createTracedFetch(options?): typeof fetch`**
 A `fetch` wrapper. For matching requests it sets a `traceparent` header (or continues one the caller set). When a
-request fails with a network error or a status of 500 or above, it logs a warning with `traceId`, `spanId`, `method`,
-`path`, `status` or `reason`, and `durationMs`, then returns the response or rethrows the error unchanged. `path` never
-includes the query string. Aborted requests are not logged.
+request fails with a network error or a status of 500 or above, it logs a warning to `logger` with `traceId`,
+`spanId`, `method`, `path`, `status` or `reason`, and `durationMs`, then returns the response or rethrows the error
+unchanged. `path` never includes the query string. Aborted requests are not logged.
 
-| Option        | Default                | Meaning                                                 |
-| ------------- | ---------------------- | ------------------------------------------------------- |
-| `propagateTo` | same-origin only       | `(url: URL) => boolean`, which requests get the header. |
-| `logger`      | `getLogger(["fetch"])` | Where failures are logged.                              |
-| `fetch`       | global                 | Replaces `fetch`.                                       |
+```ts
+export const tracedFetch = createTracedFetch({ logger: logger.child("fetch") });
+```
+
+| Option        | Default          | Meaning                                                 |
+| ------------- | ---------------- | ------------------------------------------------------- |
+| `logger`      | none             | Where failures are logged. Left out: nothing is logged. |
+| `propagateTo` | same-origin only | `(url: URL) => boolean`, which requests get the header. |
+| `fetch`       | global           | Replaces `fetch`.                                       |
 
 **`createTraceparent(): string`** returns a new `traceparent` value (version 00, sampled, random ids).
 **`parseTraceparent(value): TraceContext | undefined`** returns `{ traceId, spanId, sampled }` or `undefined`.
 
-**`toWireRecord(record, limits?)`** and **`toJsonSafe(value, limits?)`** are the conversions the sinks use, exported
-for custom sinks.
-
-### `web-logkit/otlp` (browser)
-
-**`getOtlpHttpSink(options): BatchingSink`**
-Posts batches as an OTLP/HTTP JSON `ExportLogsServiceRequest` straight to a collector's `/v1/logs`. Options are
-`url`, `resource` (resource attributes such as `service.name`), `context` (scalar fields added to every record of a
-batch) and the batching options of `getHttpSink`. Records the browser discarded are reported as one extra warning
-record. The collector must allow the page's origin (CORS). Sending through your own backend is the safer default,
-see below.
-
-**`toOtlpLogs(records, resource, options?): OtlpLogsRequest`**
-The pure mapping. One scope per category (named by the category joined with dots), `timeUnixNano` as a string,
-`severityNumber` and `severityText`, the rendered message as `body.stringValue`, properties as typed attributes, the
-template as `log.record.template`, and `traceId` and `spanId` when present. `options.propertyPrefix` prefixes property
-attributes, and `options.attributes` are set last on every record.
-
-### `web-logkit/server` (Node or any runtime, no DOM)
+## `web-logkit/server` (Node or any runtime, no DOM)
 
 **`parseLogBatch(body, limits?): { ok: true, batch } | { ok: false, error }`**
 Validates a request body (text or parsed JSON) from a browser. Unknown fields are discarded, strings are cut,
@@ -180,11 +310,11 @@ them.
   "records": [
     {
       "timestamp": 1765872000000,
-      "level": "warning",
-      "category": ["shop", "orders"],
-      "template": "Order {orderId} is {minutesLate} minutes late",
+      "level": "warn",
+      "category": ["app", "orders"],
+      "template": "Order {OrderId} is {MinutesLate} minutes late",
       "message": "Order 1042 is 17 minutes late",
-      "properties": { "orderId": 1042, "minutesLate": 17 },
+      "properties": { "OrderId": 1042, "MinutesLate": 17 },
       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
       "spanId": "00f067aa0ba902b7"
     }
@@ -193,9 +323,8 @@ them.
 ```
 
 - `timestamp` is milliseconds since the Unix epoch, from the browser's clock.
-- `level` is one of `trace`, `debug`, `info`, `warning`, `error`, `fatal`.
-- `template` is the message as written at the call site, so it is the same for every record from that line. Records
-  logged with a tagged template literal get `{}` placeholders.
+- `level` is one of `debug`, `info`, `warn`, `error`.
+- `template` is the message as written at the call site, so it is the same for every record from that line.
 - `properties` is plain JSON. An `Error` becomes `{ name, message, stack, cause? }`. Cycles become `"[Circular]"`,
   values past the depth limit `"[Truncated]"`, and long strings are cut.
 - `traceId` and `spanId` are moved out of `properties` when they are well-formed.
@@ -217,7 +346,8 @@ Everything in a batch comes from a browser you do not control. The endpoint that
    exception is `level`, which is validated against a fixed set.
 7. Answer 204. Forward to your log store after answering, so a slow log store does not hold browser connections.
 
-A Node endpoint, shortened from [`playground/relay/server.ts`](playground/relay/server.ts):
+A Node endpoint, shortened from the relay in the
+[demo](https://github.com/sebesjoberg/web-logkit-demo):
 
 ```ts
 import { batchToOtlpLogs, parseLogBatch } from "web-logkit/server";
@@ -244,60 +374,19 @@ async function handleLogs(request: IncomingMessage, response: ServerResponse): P
 }
 ```
 
-## Playground
-
-A demo page and a relay, for trying the kit and for the end-to-end tests.
-
-```sh
-npm install
-npm run dev
-```
-
-This builds the library and starts the relay on `http://127.0.0.1:8787` and the page on `http://127.0.0.1:5173`.
-The page has buttons to log at each level, log structured fields, throw an uncaught error, reject a promise, raise
-a burst of errors (10 are logged, then a summary after 10 seconds), call `GET /api/work` through `tracedFetch`
-(every third call answers 500), flush, and toggle verbose logging. A panel shows what the relay has received.
-
-The relay prints one JSON line per record, keeps the last 200 for `GET /api/received` (`DELETE` resets), and
-stamps a fixed `tenant` and `user` to show where trusted attributes come from.
-
-### Grafana
-
-To see the logs and the trace in Grafana, start the stack and run the relay with an OTLP endpoint:
-
-```sh
-docker compose up -d
-OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 npm run dev
-```
-
-In PowerShell: `$env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4318"; npm run dev`.
-
-Open `http://127.0.0.1:3000` (no login needed).
-
-- **Logs:** Explore, data source Loki, query `{service_name="playground-web"}`. Each line has `tenant` and
-  `user_id` from the relay and the browser's fields as `client_*`.
-- **Trace:** click "Call /api/work" until it answers 500. Copy the warning's `trace_id` from Loki and paste
-  it into Explore with the Tempo data source. The trace holds the relay's `GET /api/work` span, whose parent is
-  the span id the browser sent.
-
-Stop the stack with `docker compose down`.
-
 ## Development
 
-Requires Node 24 or later.
+Requires Node 24 or later. The code is compiled and type-checked with TypeScript 7.
 
-| Command             | What it does                                                           |
-| ------------------- | ---------------------------------------------------------------------- |
-| `npm run dev`       | Build the library, then run the relay and the playground.              |
-| `npm run build`     | Compile the library to `packages/web-logkit/dist`.                     |
-| `npm test`          | Unit tests (Vitest, happy-dom).                                        |
-| `npm run test:e2e`  | Build, then run the Playwright tests against the playground and relay. |
-| `npm run typecheck` | Build, then type-check the library, playground and tests.              |
-| `npm run lint`      | oxlint and the oxfmt format check.                                     |
-| `npm run lint:fix`  | Apply lint fixes and format.                                           |
-| `npm run format`    | Format with oxfmt.                                                     |
+| Command             | What it does                       |
+| ------------------- | ---------------------------------- |
+| `npm run build`     | Compile to `dist`.                 |
+| `npm test`          | Unit tests (Vitest, happy-dom).    |
+| `npm run typecheck` | Type-check the sources and tests.  |
+| `npm run lint`      | oxlint and the oxfmt format check. |
+| `npm run lint:fix`  | Apply lint fixes and format.       |
+| `npm run format`    | Format with oxfmt.                 |
 
-The end-to-end tests need Chromium once: `npx playwright install chromium`.
+## License
 
-The repository is an npm workspace: the library is in `packages/web-logkit`, the demo in `playground`, and the
-Playwright tests in `e2e`.
+[MIT](LICENSE)

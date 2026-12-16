@@ -5,11 +5,13 @@
     "useTabs": false,
     "singleQuote": false,
     "trailingComma": "all",
-    "ignorePatterns": ["dist", "test-results", "playwright-report", "package-lock.json"],
+    "ignorePatterns": ["dist", "package-lock.json"],
     "overrides": [
         {
             "files": ["*.yml", "*.yaml", "*.md"],
-            "options": { "tabWidth": 2 }
+            "options": {
+                "tabWidth": 2
+            }
         }
     ]
 }

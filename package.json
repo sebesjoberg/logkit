@@ -1,28 +1,63 @@
 {
-    "name": "web-logkit-workspace",
-    "private": true,
-    "workspaces": [
-        "packages/*",
-        "playground"
+    "name": "web-logkit",
+    "version": "0.1.0",
+    "description": "Dependency-free browser logging: a small structured logger with console, batching HTTP and OTLP sinks, global error capture, W3C trace context on fetch and helpers for the receiving endpoint.",
+    "keywords": [
+        "browser",
+        "error-tracking",
+        "frontend",
+        "logger",
+        "logging",
+        "opentelemetry",
+        "otlp",
+        "structured-logging",
+        "traceparent"
+    ],
+    "homepage": "https://github.com/sebesjoberg/web-logkit#readme",
+    "bugs": {
+        "url": "https://github.com/sebesjoberg/web-logkit/issues"
+    },
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/sebesjoberg/web-logkit.git"
+    },
+    "files": [
+        "dist"
     ],
     "type": "module",
+    "sideEffects": false,
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        },
+        "./otlp": {
+            "types": "./dist/otlp.d.ts",
+            "import": "./dist/otlp.js"
+        },
+        "./server": {
+            "types": "./dist/server.d.ts",
+            "import": "./dist/server.js"
+        },
+        "./package.json": "./package.json"
+    },
     "scripts": {
-        "dev": "npm run build && node scripts/dev.mjs",
-        "build": "npm run build --workspace web-logkit",
-        "test": "npm run test --workspace web-logkit",
-        "test:e2e": "npm run build && playwright test",
+        "build": "node scripts/clean.mjs dist && tsc -p tsconfig.build.json",
+        "test": "vitest run",
         "lint": "oxlint && oxfmt --check",
         "lint:fix": "oxlint --fix && oxfmt",
-        "typecheck": "npm run build && tsc -p packages/web-logkit/tsconfig.json && tsc -p packages/web-logkit/tsconfig.server.json && tsc -p playground/tsconfig.json && tsc -p e2e/tsconfig.json",
-        "format": "oxfmt"
+        "format": "oxfmt",
+        "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
+        "prepack": "npm run build"
     },
     "devDependencies": {
-        "@playwright/test": "^1.66.0",
-        "@types/node": "^24.19.5",
+        "happy-dom": "^21.0.4",
         "oxfmt": "^0.83.0",
         "oxlint": "^1.98.0",
         "typescript": "^7.0.2",
-        "vite": "^8.4.4"
+        "vitest": "^5.1.2"
     },
     "engines": {
         "node": ">=24"
