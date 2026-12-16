@@ -303,19 +303,19 @@ describe("sink failures", () => {
     });
 
     it("does not send what onSinkError logs back to an async sink that rejected", async () => {
-        const failing = vi.fn<(record: LogRecord) => Promise<void>>(async () => {
+        const rejecting = vi.fn<(record: LogRecord) => Promise<void>>(async () => {
             throw new Error("store is down");
         });
         const memory = getMemorySink();
         const logger = createLogger({
             onSinkError: () => logger.warn("Sink failed"),
-            sinks: [failing, memory],
+            sinks: [rejecting, memory],
         });
 
         logger.info("Saved");
         for (let turn = 0; turn < 10; turn++) await Promise.resolve();
 
-        expect(failing).toHaveBeenCalledTimes(1);
+        expect(rejecting).toHaveBeenCalledTimes(1);
         expect(memory.records.map((record) => record.message)).toEqual(["Saved", "Sink failed"]);
     });
 
