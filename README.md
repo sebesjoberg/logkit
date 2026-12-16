@@ -74,33 +74,9 @@ and conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Releasing
 
-1. In the Actions tab, run **Prepare release** and pick `patch`, `minor` or `major`. It raises the version on a
-   branch `release/vX.Y.Z`, opens a pull request `Release vX.Y.Z` with the notes since the previous release, and
-   starts the `build` check on it.
-2. Review and merge the pull request.
-3. The merge changes `package.json` on `main`, which starts the **Release** workflow. It reads the version from
-   `package.json`, runs the checks, publishes to npm with trusted publishing, tags the merged commit `vX.Y.Z` and
-   creates the GitHub release. A step that is already done is skipped, so a run that finds nothing to do does
-   nothing.
-4. Release can also be run by hand from the Actions tab. It publishes and tags only from `main`; with `dry_run`
-   it runs the checks only.
+Releases are automated in CI. Run the [Prepare release](https://github.com/sebesjoberg/logkit/actions/workflows/prepare-release.yml) action, pick `patch`, `minor` or `major`, and merge the pull request it opens. CI then publishes to npm, tags the commit and creates the GitHub release.
 
-To prepare a release without the first workflow, run `npm version <patch|minor|major> --no-git-tag-version` on a
-branch and open the pull request yourself.
-
-Versions follow semantic versioning. While the version is `0.x`, a breaking change raises the minor and
-everything else the patch. From 1.0, a breaking change raises the major, a feature the minor and a fix the patch.
-
-Two settings are needed once:
-
-- In the repository's Actions settings, allow GitHub Actions to create pull requests. Prepare release opens its
-  pull request with the workflow token.
-- On npmjs.com, add a trusted publisher to the package: GitHub Actions, repository `sebesjoberg/logkit`, workflow
-  `release.yml`, no environment.
-
-A trusted publisher can only be added to a package that already exists on npm, so the first version is published
-by hand with `npm publish --access public`. The next Release run then only adds the missing tag and release.
-Until the first version is on npm, a Release run fails at its publish step.
+Versions follow [Semantic Versioning](https://semver.org/). The details are on the [Releasing](https://github.com/sebesjoberg/logkit/wiki/Releasing) wiki page.
 
 ## License
 
