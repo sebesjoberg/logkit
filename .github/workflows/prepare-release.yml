@@ -1,0 +1,67 @@
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to raise
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Raise the version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          npm version "$BUMP" --no-git-tag-version
+          echo "version=$(node --print "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Stop if the release already exists
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "Tag v$VERSION already exists" >&2
+            exit 1
+          fi
+          if git ls-remote --exit-code --heads origin "refs/heads/release/v$VERSION" > /dev/null; then
+            echo "Branch release/v$VERSION already exists" >&2
+            exit 1
+          fi
+      - name: Push the release branch and open the pull request
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          branch="release/v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$branch"
+          git commit --all --message "Release v$VERSION"
+          git push --set-upstream origin "$branch"
+
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            --field tag_name="v$VERSION" --field target_commitish=main --jq .body > "$RUNNER_TEMP/notes.md"
+          gh pr create --base main --head "$branch" --title "Release v$VERSION" --body-file "$RUNNER_TEMP/notes.md"
+
+          # A pull request opened with the workflow's own token does not start CI by itself; a dispatch does.
+          gh workflow run ci.yml --ref "$branch"

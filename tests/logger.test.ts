@@ -17,13 +17,8 @@ function messages(records: readonly LogRecord[]): string[] {
     return records.map((record) => record.message);
 }
 
-function raiseError(): void {
-    window.dispatchEvent(new ErrorEvent("error", { message: "boom", error: new Error("boom") }));
-}
-
 afterEach(() => {
     for (const logger of loggers.splice(0)) logger.dispose();
-    localStorage.clear();
 });
 
 describe("logger", () => {
@@ -316,84 +311,6 @@ describe("console and backend together", () => {
         expect(consoleDebug).toHaveBeenCalledTimes(1);
         expect(consoleInfo).toHaveBeenCalledTimes(1);
         expect(sentMessages()).toEqual(["slow response", "save failed"]);
-    });
-
-    it("sends verbose records when the level override is stored in localStorage", async () => {
-        localStorage.setItem("web-logkit:level", "debug");
-        const logger = createWith();
-
-        logger.debug("cache miss");
-        await logger.flush();
-
-        expect(sentMessages()).toEqual(["cache miss"]);
-    });
-
-    it("reads the override from a custom key and ignores a value that is not a level", async () => {
-        localStorage.setItem("support:level", "loud");
-        const logger = createWith({ levelOverrideKey: "support:level" });
-
-        logger.debug("cache miss");
-        await logger.flush();
-
-        expect(logger.getLevelOverride()).toBeUndefined();
-        expect(sentMessages()).toEqual([]);
-    });
-
-    it("ignores a stored override when the key is turned off", () => {
-        localStorage.setItem("web-logkit:level", "debug");
-
-        expect(createWith({ levelOverrideKey: false }).getLevelOverride()).toBeUndefined();
-    });
-
-    it("switches the override at runtime and remembers it for the next page load", async () => {
-        const logger = createWith();
-
-        logger.setLevelOverride("debug");
-        logger.debug("verbose on");
-        logger.setLevelOverride(undefined);
-        logger.debug("verbose off");
-        await logger.flush();
-
-        expect(sentMessages()).toEqual(["verbose on"]);
-        expect(localStorage.getItem("web-logkit:level")).toBeNull();
-        logger.setLevelOverride("error");
-        expect(localStorage.getItem("web-logkit:level")).toBe("error");
-    });
-
-    it("sends uncaught errors to the backend unless capturing is turned off", async () => {
-        const logger = createWith();
-        raiseError();
-        await logger.flush();
-        expect(sentMessages()).toEqual(["Uncaught error: boom"]);
-
-        logger.dispose();
-        fetch.mockClear();
-        const withoutCapture = createWith({ captureGlobalErrors: false });
-        raiseError();
-        await withoutCapture.flush();
-        expect(sentMessages()).toEqual([]);
-    });
-
-    it("logs captured errors under the logger's category and the configured subcategory", () => {
-        const defaults = getMemorySink();
-        const custom = getMemorySink();
-        create({ category: "app", sinks: [defaults] });
-        create({ category: "app", sinks: [custom], captureGlobalErrors: { category: "crash" } });
-
-        raiseError();
-
-        expect(defaults.records[0]?.category).toEqual(["app", "unhandled"]);
-        expect(custom.records[0]?.category).toEqual(["app", "crash"]);
-    });
-
-    it("stops capturing errors once disposed", () => {
-        const sink = getMemorySink();
-        const logger = create({ sinks: [sink] });
-
-        logger.dispose();
-        raiseError();
-
-        expect(sink.records).toHaveLength(0);
     });
 
     it("does not send the backend its own delivery failures", async () => {

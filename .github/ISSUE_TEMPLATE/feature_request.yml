@@ -1,0 +1,16 @@
+name: Feature request
+description: Something logkit should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and what is in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: The API or behaviour you have in mind, and whether a sink of your own could already do it.

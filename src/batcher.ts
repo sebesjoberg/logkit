@@ -52,6 +52,13 @@ interface RetryWait {
 // A keepalive request or beacon is refused once the browser has 64 KiB of such bodies in flight.
 const defaultMaxPayloadBytes = 60_000;
 
+// On a server the wait for more records must not keep the process alive. Browser timers are numbers.
+function unref(timer: unknown): void {
+    if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
+        timer.unref();
+    }
+}
+
 export function createBatcher<T>(config: BatcherConfig<T>): Batcher<T> {
     const maxBatchSize = Math.max(1, config.maxBatchSize ?? 20);
     const flushIntervalMs = config.flushIntervalMs ?? 5000;
@@ -83,6 +90,7 @@ export function createBatcher<T>(config: BatcherConfig<T>): Batcher<T> {
             timer = undefined;
             void flush();
         }, flushIntervalMs);
+        unref(timer);
     }
 
     function serialize(size: number, reportedDrops: number): string | undefined {

@@ -5,7 +5,7 @@
     "useTabs": false,
     "singleQuote": false,
     "trailingComma": "all",
-    "ignorePatterns": ["dist", "package-lock.json"],
+    "ignorePatterns": ["dist", "package-lock.json", "tests/fixtures", "CODE_OF_CONDUCT.md"],
     "overrides": [
         {
             "files": ["*.yml", "*.yaml", "*.md"],

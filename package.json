@@ -1,26 +1,31 @@
 {
-    "name": "web-logkit",
+    "name": "@sebesjoberg/logkit",
     "version": "0.1.0",
-    "description": "Dependency-free browser logging: a small structured logger with console, batching HTTP and OTLP sinks, global error capture, W3C trace context on fetch and helpers for the receiving endpoint.",
+    "description": "Dependency-free structured logging for TypeScript in the browser and on the server: a logger with console, batching HTTP and OTLP sinks, W3C trace context on fetch, helpers for the receiving endpoint and lint rules for message templates.",
     "keywords": [
         "browser",
-        "error-tracking",
+        "eslint-plugin",
         "frontend",
+        "isomorphic",
         "logger",
         "logging",
+        "node",
         "opentelemetry",
         "otlp",
+        "oxlint",
+        "server",
         "structured-logging",
-        "traceparent"
+        "traceparent",
+        "typescript"
     ],
-    "homepage": "https://github.com/sebesjoberg/web-logkit#readme",
+    "homepage": "https://github.com/sebesjoberg/logkit#readme",
     "bugs": {
-        "url": "https://github.com/sebesjoberg/web-logkit/issues"
+        "url": "https://github.com/sebesjoberg/logkit/issues"
     },
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/sebesjoberg/web-logkit.git"
+        "url": "git+https://github.com/sebesjoberg/logkit.git"
     },
     "files": [
         "dist"
@@ -41,7 +46,14 @@
             "types": "./dist/server.d.ts",
             "import": "./dist/server.js"
         },
+        "./lint": {
+            "types": "./dist/lint.d.ts",
+            "import": "./dist/lint.js"
+        },
         "./package.json": "./package.json"
+    },
+    "publishConfig": {
+        "access": "public"
     },
     "scripts": {
         "build": "node scripts/clean.mjs dist && tsc -p tsconfig.build.json",
@@ -49,10 +61,16 @@
         "lint": "oxlint && oxfmt --check",
         "lint:fix": "oxlint --fix && oxfmt",
         "format": "oxfmt",
-        "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
-        "prepack": "npm run build"
+        "typecheck": "npm run build && tsc -p tsconfig.json && tsc -p tsconfig.server.json && tsc -p tests/types/node-consumer && tsc -p tests/types/dom-consumer",
+        "prepack": "npm run build",
+        "pretest": "npm run build",
+        "prelint": "npm run build",
+        "version": "node scripts/sync-version.mjs"
     },
     "devDependencies": {
+        "@types/estree": "^1.0.11",
+        "@types/node": "^24.19.5",
+        "eslint": "^10.17.0",
         "happy-dom": "^21.0.4",
         "oxfmt": "^0.83.0",
         "oxlint": "^1.98.0",
@@ -60,6 +78,6 @@
         "vitest": "^5.1.2"
     },
     "engines": {
-        "node": ">=24"
+        "node": ">=20"
     }
 }

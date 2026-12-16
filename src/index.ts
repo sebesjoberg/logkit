@@ -1,5 +1,5 @@
 export { createLogger } from "./logger.js";
-export type { Category, GlobalErrorCaptureOptions, Logger, LoggerOptions, RootLogger, SinkConfig } from "./logger.js";
+export type { Category, Logger, LoggerOptions, RootLogger, SinkConfig } from "./logger.js";
 export { isLogLevel, logLevels } from "./types.js";
 export type { FlushableSink, LogLevel, LogRecord, Sink } from "./types.js";
 export { getConsoleSink } from "./console-sink.js";
@@ -13,8 +13,6 @@ export type { BatchOptions, SendOutcome } from "./batcher.js";
 export type { TransportOptions } from "./transport.js";
 export { toJsonSafe, toWireRecord } from "./serialize.js";
 export type { SerializeLimits } from "./serialize.js";
-export { installGlobalErrorHandlers } from "./errors.js";
-export type { GlobalErrorHandlerOptions } from "./errors.js";
 export { createTraceparent, createTracedFetch, parseTraceparent } from "./trace.js";
 export type { TraceContext, TracedFetchOptions } from "./trace.js";
 export type { JsonObject, JsonValue, WireBatch, WireRecord } from "./types.js";

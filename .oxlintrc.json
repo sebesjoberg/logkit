@@ -26,7 +26,7 @@
     },
     "overrides": [
         {
-            "files": ["*.config.ts", "**/*.config.ts"],
+            "files": ["*.config.ts", "**/*.config.ts", "src/lint.ts"],
             "rules": {
                 "import/no-default-export": "off"
             }
@@ -36,7 +36,16 @@
             "rules": {
                 "no-console": "off"
             }
+        },
+        {
+            "files": ["src/**"],
+            "rules": {
+                "logkit/constant-template": "error",
+                "logkit/placeholders-have-properties": "error",
+                "logkit/placeholder-casing": ["error", "camelCase"]
+            }
         }
     ],
-    "ignorePatterns": ["dist", "node_modules"]
+    "ignorePatterns": ["dist", "node_modules", "tests/fixtures"],
+    "jsPlugins": ["./dist/lint.js"]
 }

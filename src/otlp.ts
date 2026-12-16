@@ -33,7 +33,7 @@ function droppedNotice(dropped: number, timestamp: number): WireRecord {
     return {
         timestamp,
         level: "warn",
-        category: ["web-logkit"],
+        category: ["logkit"],
         template: "Dropped {count} log records",
         message: `Dropped ${dropped} log records`,
         properties: { count: dropped },
