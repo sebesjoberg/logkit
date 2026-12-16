@@ -12,7 +12,7 @@ npm install @sebesjoberg/logkit
 `src/lib/log.ts`:
 
 ```ts
-import { createLogger, createTracedFetch, getConsoleSink } from "@sebesjoberg/logkit";
+import { createTelemetry, getConsoleSink } from "@sebesjoberg/logkit";
 import { getAppSinks } from "@sebesjoberg/logkit/otlp";
 
 export const sinks = getAppSinks({
@@ -20,8 +20,12 @@ export const sinks = getAppSinks({
   otlpEndpoint: () => process.env.OTLP_ENDPOINT,
 });
 
-export const logger = createLogger({ category: "app", sinks: [getConsoleSink(), sinks.logs] });
-export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
+export const telemetry = createTelemetry({
+  category: "app",
+  sinks: [getConsoleSink(), sinks.logs],
+  spans: sinks.spans,
+});
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
 `process` does not exist in the browser under Vite. `otlpEndpoint` is a function that is only called on the
@@ -81,7 +85,7 @@ is answered by the router and not by the relay. The 413 arrived after 80 KB of a
 - Authenticate. `readSession` is yours, and so is the CSRF protection the rest of your API has.
 - Rate-limit. Do it in `identify` and return `new Response(null, { status: 429 })`: the sink retries that.
 - Retry. A batch the collector does not take is lost, and `onError` is called.
-- Flush on a serverless platform. `await sinks.flush()` before a server route returns where the platform stops
+- Flush on a serverless platform. `await telemetry.flush()` before a server route returns where the platform stops
   a function once it has answered. That was not needed, and not tried, on `vite preview`.
 
 Everything the handler checks and all of its options are in [[Backend Endpoint]].

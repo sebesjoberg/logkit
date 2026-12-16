@@ -1,8 +1,8 @@
-import { createLogger, createTracedFetch, getConsoleSink, getHttpSink, getMemorySink } from "@sebesjoberg/logkit";
-import type { LogRecord, Logger, Sink } from "@sebesjoberg/logkit";
+import { createLogger, createTelemetry, getConsoleSink, getHttpSink, getMemorySink } from "@sebesjoberg/logkit";
+import type { LogRecord, Logger, Sink, Span, Telemetry } from "@sebesjoberg/logkit";
 import { createLogContext, traceProperties } from "@sebesjoberg/logkit/node";
 import type { LogContext } from "@sebesjoberg/logkit/node";
-import { getOtlpHttpSink } from "@sebesjoberg/logkit/otlp";
+import { getOtlpHttpSink, getOtlpHttpSinks } from "@sebesjoberg/logkit/otlp";
 import { batchToOtlpTraces, parseLogBatch, parseSpanBatch } from "@sebesjoberg/logkit/server";
 import type { OtlpTracesRequest } from "@sebesjoberg/logkit/server";
 
@@ -34,7 +34,31 @@ export function handle(traceparent: string | string[] | undefined): OrderService
     return requestContext.run(traceProperties(traceparent), () => new OrderService());
 }
 
-export const tracedFetch = createTracedFetch({ logger, propagateTo: (url) => url.hostname === "api.example" });
+const otlp = getOtlpHttpSinks({ url: "https://service.example/otlp", resource: { "service.name": "service" } });
+
+export const telemetry: Telemetry = createTelemetry({
+    category: "service",
+    context: requestContext.get,
+    sinks: [getConsoleSink(), otlp.logs],
+    spans: otlp.spans,
+    propagateTo: (url) => url.hostname === "api.example",
+    spanName: ({ method }) => `${method} api`,
+});
+
+export const tracedFetch: typeof fetch = telemetry.fetch;
+
+export async function importRows(rows: readonly string[]): Promise<number> {
+    using span: Span = telemetry.startSpan("import rows", { attributes: { "rows.count": rows.length } });
+    span.set("rows.first", rows[0] ?? "");
+    span.logger.info("Importing {count} rows", { count: rows.length });
+    return telemetry.withSpan("save rows", { parent: span }, async (child) => {
+        await telemetry.fetch("https://api.example/rows", {
+            method: "POST",
+            headers: { traceparent: child.traceparent },
+        });
+        return rows.length;
+    });
+}
 
 const result = parseLogBatch(process.argv[2] ?? "", { invalidRecords: "drop" });
 export const rejected: number = result.ok ? result.rejected : 0;
@@ -46,6 +70,8 @@ export const traces: OtlpTracesRequest | undefined = spanResult.ok
 
 export async function shutDown(): Promise<void> {
     await using scoped = createLogger({ sinks: [getMemorySink()] });
+    await using scopedTelemetry = createTelemetry({ sinks: [getMemorySink()] });
     scoped.info("Shutting down");
+    scopedTelemetry.logger.info("Shutting down");
     await logger.dispose();
 }

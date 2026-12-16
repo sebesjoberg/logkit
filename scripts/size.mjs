@@ -5,7 +5,7 @@ import { build } from "esbuild";
 
 // Bytes, gzipped. An entry point without a line here gets the default.
 const budgets = {
-    ".": 8000,
+    ".": 8500,
     "./otlp": 6000,
     "./faro": 5000,
     "./server": 5000,

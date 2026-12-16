@@ -5,8 +5,9 @@ the real sinks.
 
 - [Logs into `ILogger`, spans to the collector](#logs-into-ilogger-spans-to-the-collector): the browser's records
   join the application's own logging, and its spans go on to an OpenTelemetry collector.
-- [Both through the collector](#both-through-the-collector): the browser posts logs and spans to one URL, and one
-  route passes them on to the collector, for an application whose telemetry already goes there.
+- [Both through the collector](#both-through-the-collector): the browser posts logs and spans to one URL, in one
+  body with `resourceLogs`, `resourceSpans` or both, and one route passes them on to the collector, for an
+  application whose telemetry already goes there.
 
 ## Logs into `ILogger`, spans to the collector
 
@@ -75,13 +76,15 @@ record BrowserRecord(string? Level, string[]? Category, string? Message, JsonEle
 In the browser:
 
 ```ts
-import { createLogger, createTracedFetch, getHttpSink } from "@sebesjoberg/logkit";
+import { createTelemetry, getHttpSink } from "@sebesjoberg/logkit";
 import { getOtlpHttpSpanSink } from "@sebesjoberg/logkit/otlp";
 
-const spans = getOtlpHttpSpanSink({ url: "/otlp/v1/traces", resource: { "service.name": "shop-browser" } });
-
-export const logger = createLogger({ category: "app", sinks: [getHttpSink({ url: "/api/logs" })] });
-export const tracedFetch = createTracedFetch({ logger, spans });
+export const telemetry = createTelemetry({
+  category: "app",
+  sinks: [getHttpSink({ url: "/api/logs" })],
+  spans: getOtlpHttpSpanSink({ url: "/otlp/v1/traces", resource: { "service.name": "shop-browser" } }),
+});
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
 A request made with `tracedFetch` that fails is then logged like this, here by the JSON console formatter, with
@@ -91,9 +94,9 @@ the trace id of the span that reached the collector:
 {
   "LogLevel": "Warning",
   "Category": "Browser",
-  "Message": "Browser app: Request GET /api/orders returned 500 {\"method\":\"GET\",\"path\":\"/api/orders\",\"status\":500,\"durationMs\":47} 7d702a4a128d4f47a20a4a09dcb4b2a8 anonymous",
+  "Message": "Browser app.fetch: Request GET /api/orders returned 500 {\"method\":\"GET\",\"path\":\"/api/orders\",\"status\":500,\"durationMs\":47} 7d702a4a128d4f47a20a4a09dcb4b2a8 anonymous",
   "State": {
-    "ClientCategory": "app",
+    "ClientCategory": "app.fetch",
     "ClientMessage": "Request GET /api/orders returned 500",
     "ClientProperties": "{\"method\":\"GET\",\"path\":\"/api/orders\",\"status\":500,\"durationMs\":47}",
     "TraceId": "7d702a4a128d4f47a20a4a09dcb4b2a8",
@@ -137,7 +140,7 @@ var app = builder.Build();
 var collector = app.Configuration["Otlp:Endpoint"] ?? "http://localhost:4318";
 var signals = new[] { (Key: "resourceLogs", Path: "v1/logs"), (Key: "resourceSpans", Path: "v1/traces") };
 
-// Logs and spans at one URL: what getOtlpHttpSink and getOtlpHttpSpanSink post, passed on to the collector.
+// Logs and spans at one URL: what getOtlpHttpSinks posts. A body may hold both; each part goes to its own path.
 app.MapPost("/otlp", async (HttpContext http, IHttpClientFactory clients) =>
 {
     // Beacons sent when a page is left are text/plain, so the body is read as text whatever its type.
@@ -175,22 +178,25 @@ app.Run();
 In the browser:
 
 ```ts
-import { createLogger, createTracedFetch } from "@sebesjoberg/logkit";
-import { getOtlpHttpSink, getOtlpHttpSpanSink } from "@sebesjoberg/logkit/otlp";
+import { createTelemetry } from "@sebesjoberg/logkit";
+import { getOtlpHttpSinks } from "@sebesjoberg/logkit/otlp";
 
 const resource = { "service.name": "shop-browser" };
-const spans = getOtlpHttpSpanSink({ url: "/otlp", resource });
+const otlp = getOtlpHttpSinks({ url: "/otlp", resource });
 
-export const logger = createLogger({ category: "app", sinks: [getOtlpHttpSink({ url: "/otlp", resource })] });
-export const tracedFetch = createTracedFetch({ logger, spans });
+export const telemetry = createTelemetry({ category: "app", sinks: [otlp.logs], spans: otlp.spans });
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
-| Request                                            | Answer                                  |
-| -------------------------------------------------- | --------------------------------------- |
-| `resourceLogs` or `resourceSpans`, as JSON or text | 204                                     |
-| Not JSON, or neither of the two                    | 400                                     |
-| A part the collector refuses                       | the collector's status                  |
-| A body over 64 KiB                                 | 413, while the upload is still arriving |
+Records and spans leave in one batch, so a body may hold both `resourceLogs` and `resourceSpans`. The route
+sends each part on to its own path.
+
+| Request                                                  | Answer                                  |
+| -------------------------------------------------------- | --------------------------------------- |
+| `resourceLogs`, `resourceSpans` or both, as JSON or text | 204                                     |
+| Not JSON, or neither of the two                          | 400                                     |
+| A part the collector refuses                             | the collector's status                  |
+| A body over 64 KiB                                       | 413, while the upload is still arriving |
 
 The collector gets `application/json` whatever the browser sent, so a beacon's `text/plain` body arrives too.
 Records and spans then reach the same backend, and a record that `tracedFetch` logs carries the trace id of its

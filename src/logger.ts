@@ -22,8 +22,8 @@ export interface SinkConfig {
 export interface LoggerOptions {
     /** Category of the root logger. Default none. */
     category?: Category;
-    /** Where records go: a sink, or a sink with its own minimum level and category filter. */
-    sinks: readonly (FlushableSink | SinkConfig)[];
+    /** Where records go: a sink, or a sink with its own minimum level and category filter. Default none. */
+    sinks?: readonly (FlushableSink | SinkConfig)[];
     /** Minimum level for sinks that set none. Default `"debug"`. */
     minLevel?: LogLevel;
     /**
@@ -166,7 +166,7 @@ function levelFor(category: readonly string[], levels: Record<string, LogLevel> 
 }
 
 // Older browsers have no Symbol.asyncDispose, so it is looked up instead of assumed.
-function addAsyncDispose<T extends object>(
+export function addAsyncDispose<T extends object>(
     target: T,
     dispose: () => Promise<void>,
 ): asserts target is T & AsyncDisposal {
@@ -176,12 +176,12 @@ function addAsyncDispose<T extends object>(
 
 /**
  * Creates a logger that owns its sinks. Loggers created separately share nothing; `child()` and `with()` loggers
- * write to their root's sinks.
+ * write to their root's sinks. For spans and a traced `fetch` as well, use `createTelemetry`.
  */
-export function createLogger(options: LoggerOptions): RootLogger {
+export function createLogger(options: LoggerOptions = {}): RootLogger {
     const defaultLevel = options.minLevel ?? "debug";
     const redactor = options.redact === undefined ? undefined : createRedactor(options.redact);
-    const targets = options.sinks.map((entry): Target => {
+    const targets = (options.sinks ?? []).map((entry): Target => {
         const config = typeof entry === "function" ? { sink: entry } : entry;
         return {
             sink: config.sink,

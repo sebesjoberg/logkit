@@ -1,9 +1,10 @@
 import { toOtlpLogs, toOtlpTraces, withoutTrailingSlashes } from "./otlp-mapping.js";
-import type { OtlpAttributeValue } from "./otlp-mapping.js";
+import type { OtlpAttributeValue, OtlpLogsRequest, OtlpTracesRequest } from "./otlp-mapping.js";
 import type { BatchOptions } from "./batcher.js";
 import { contextAttributes, droppedNotice, toWireRecord, toWireSpan } from "./serialize.js";
 import type { SerializeLimits } from "./serialize.js";
-import { getHttpSinks } from "./http-sinks.js";
+import { createCombinedSinks, getHttpSinks } from "./http-sinks.js";
+import type { CombinedSinks } from "./http-sinks.js";
 import { createBatchingSink } from "./sink.js";
 import type { BatchingSink } from "./sink.js";
 import { createFetchTransport, withFetchableUrl } from "./transport.js";
@@ -61,7 +62,8 @@ export function getOtlpHttpSink(options: OtlpHttpSinkOptions): BatchingSink {
 
 /**
  * A span sink that posts batches as OTLP/HTTP JSON to a collector's `/v1/traces` endpoint, without the
- * OpenTelemetry SDK. Spans the sink had to discard are not reported.
+ * OpenTelemetry SDK. Spans the sink had to discard are not reported: OTLP traces have no place for the count.
+ * `getOtlpHttpSinks` reports them as a log record.
  */
 export function getOtlpHttpSpanSink(options: OtlpHttpSpanSinkOptions): BatchingSink<SpanRecord> {
     const sink = createBatchingSink<SpanRecord, SpanRecord>({
@@ -72,6 +74,31 @@ export function getOtlpHttpSpanSink(options: OtlpHttpSpanSinkOptions): BatchingS
             JSON.stringify(toOtlpTraces(spans, options.resource, { attributes: contextAttributes(options.context) })),
     });
     return withFetchableUrl(sink, options);
+}
+
+/** The body `getOtlpHttpSinks` posts: an OTLP logs request, a traces request, or both in one object. */
+export type OtlpCombinedRequest = Partial<OtlpLogsRequest> & Partial<OtlpTracesRequest>;
+
+/**
+ * A log sink and a span sink that post OTLP/HTTP JSON to one URL in one batch: `resourceLogs` and
+ * `resourceSpans` in one body, with an empty part left out. A collector takes the two at different paths, so
+ * the URL is a route of your own backend that passes each part on to its path. Records and spans the sinks had
+ * to discard are reported together as one `warn` record in the category `logkit`. Otherwise as `getHttpSinks`.
+ */
+export function getOtlpHttpSinks(options: OtlpHttpSinkOptions): CombinedSinks {
+    return createCombinedSinks<WireRecord, SpanRecord>(options, {
+        beaconAsJson: true,
+        mapRecord: (record) => toWireRecord(record, options.limits),
+        mapSpan: toWireSpan,
+        serialize: (records, spans, dropped) => {
+            const logs = dropped > 0 ? [...records, droppedNotice(dropped, "log records and spans")] : records;
+            const mapping = { attributes: contextAttributes(options.context) };
+            const body: OtlpCombinedRequest = {};
+            if (logs.length > 0) body.resourceLogs = toOtlpLogs(logs, options.resource, mapping).resourceLogs;
+            if (spans.length > 0) body.resourceSpans = toOtlpTraces(spans, options.resource, mapping).resourceSpans;
+            return JSON.stringify(body);
+        },
+    });
 }
 
 export interface AppSinksOptions {
@@ -89,9 +116,9 @@ export interface AppSinksOptions {
 }
 
 export interface AppSinks {
-    /** For the `sinks` of `createLogger`. */
+    /** For the `sinks` of `createTelemetry` or `createLogger`. */
     logs: BatchingSink;
-    /** For the `spans` of `createTracedFetch` and `withSpan`. */
+    /** For the `spans` of `createTelemetry`. */
     spans: BatchingSink<SpanRecord>;
     /** Sends what both sinks hold and resolves when it is delivered or discarded. Never rejects. */
     flush(): Promise<void>;

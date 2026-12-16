@@ -1,10 +1,10 @@
 import {
     createLogger,
-    createTracedFetch,
+    createTelemetry,
     getConsoleSink,
     getHttpSink,
+    getHttpSinks,
     getHttpSpanSink,
-    withSpan,
 } from "@sebesjoberg/logkit";
 import type { BatchingSink, CombinedSinks, SpanRecord, SpanSink } from "@sebesjoberg/logkit";
 import { getFaroSinks } from "@sebesjoberg/logkit/faro";
@@ -37,16 +37,33 @@ const spanSinks: BatchingSink<SpanRecord>[] = [
 ];
 const spans: SpanSink = (span) => spanSinks.forEach((sink) => sink(span));
 
-export const tracedFetch = createTracedFetch({
-    logger: logger.child("fetch"),
+export const telemetry = createTelemetry({
+    category: "app",
+    sinks: [getConsoleSink()],
     spans,
     spanName: ({ method, url }) => (url.pathname.startsWith("/api/orders/") ? `${method} /api/orders/{id}` : undefined),
 });
 
 export function loadOrder(id: number): Promise<Response> {
-    return withSpan({ name: "load order", spans, attributes: { "order.id": id } }, (traceparent) =>
-        tracedFetch(`/api/orders/${id}`, { headers: { traceparent } }),
+    return telemetry.withSpan("load order", { attributes: { "order.id": id } }, (span) =>
+        telemetry.fetch(`/api/orders/${id}`, { headers: { traceparent: span.traceparent } }),
     );
+}
+
+const relay = getHttpSinks({ url: "/api/logkit" });
+export const { logger: relayed, fetch: relayedFetch } = createTelemetry({ sinks: [relay.logs], spans: relay.spans });
+
+export function priceCart(items: number): number {
+    const span = telemetry.startSpan("price cart");
+    try {
+        span.set("cart.items", items);
+        return items * 10;
+    } catch (error) {
+        span.fail(error);
+        throw error;
+    } finally {
+        span.end();
+    }
 }
 
 export const orders = logger.child("orders").with({ tenant: "acme" });
@@ -54,5 +71,6 @@ export const orders = logger.child("orders").with({ tenant: "acme" });
 export async function leave(): Promise<void> {
     await Promise.all(spanSinks.map((sink) => sink.flush()));
     spanSinks.forEach((sink) => sink.dispose());
+    await telemetry.dispose();
     return logger.dispose();
 }

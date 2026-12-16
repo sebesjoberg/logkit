@@ -18,7 +18,7 @@ the collector. The collector stays private and the identity can be trusted. This
 `lib/log.ts`, imported by server and client code alike:
 
 ```ts
-import { createLogger, createTracedFetch, getConsoleSink } from "@sebesjoberg/logkit";
+import { createTelemetry, getConsoleSink } from "@sebesjoberg/logkit";
 import { getAppSinks } from "@sebesjoberg/logkit/otlp";
 
 export const sinks = getAppSinks({
@@ -26,8 +26,12 @@ export const sinks = getAppSinks({
   otlpEndpoint: () => process.env.OTLP_ENDPOINT,
 });
 
-export const logger = createLogger({ category: "app", sinks: [getConsoleSink(), sinks.logs] });
-export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
+export const telemetry = createTelemetry({
+  category: "app",
+  sinks: [getConsoleSink(), sinks.logs],
+  spans: sinks.spans,
+});
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
 `app/api/logkit/route.ts`, the relay, in Next.js:
@@ -117,12 +121,12 @@ records the same trace id by reading the header where the request is handled:
 ```ts
 import { after } from "next/server";
 import { traceProperties } from "@sebesjoberg/logkit/node";
-import { logger, sinks } from "@/lib/log";
+import { logger, telemetry } from "@/lib/log";
 
 export async function GET(request: Request): Promise<Response> {
   const log = logger.child("orders").with(traceProperties(request.headers.get("traceparent")));
   log.error("Could not load the orders of {Customer}", { Customer: "c-7" });
-  after(sinks.flush);
+  after(telemetry.flush);
   return Response.json({ error: "unavailable" }, { status: 500 });
 }
 ```
@@ -140,14 +144,14 @@ the edge runtime, where it cannot be imported, use `parseTraceparent` from the m
 
 ```ts
 import { parseTraceparent } from "@sebesjoberg/logkit";
-import { logger, sinks } from "@/lib/log";
+import { logger, telemetry } from "@/lib/log";
 
 export const runtime = "edge";
 
 export async function GET(request: Request): Promise<Response> {
   const trace = parseTraceparent(request.headers.get("traceparent") ?? "");
   logger.child("edge").with({ traceId: trace?.traceId, spanId: trace?.spanId }).warn("Handled on the edge runtime");
-  await sinks.flush();
+  await telemetry.flush();
   return new Response(null, { status: 204 });
 }
 ```
@@ -155,9 +159,9 @@ export async function GET(request: Request): Promise<Response> {
 ### Flushing on a serverless platform
 
 A sink sends a batch when it is full or five seconds old. A long-running server needs nothing more. A serverless
-function can be stopped as soon as it has answered, so hand it the flush: `after(sinks.flush)` in Next.js, as
-above, or `await sinks.flush()` before returning. The relay does the same for what it forwards, through its
-`waitUntil` option.
+function can be stopped as soon as it has answered, so hand it the flush: `after(telemetry.flush)` in Next.js,
+as above, or `await telemetry.flush()` before returning. It sends what the log sinks and the span sink hold. The
+relay does the same for what it forwards, through its `waitUntil` option.
 
 ### TanStack Start
 
@@ -195,18 +199,18 @@ as a SvelteKit `+server.ts` or a React Router resource route. Those two were not
 ## Direct to the collector
 
 ```ts
-import { createLogger, createTracedFetch } from "@sebesjoberg/logkit";
+import { createTelemetry } from "@sebesjoberg/logkit";
 import { getOtlpHttpSink, getOtlpHttpSpanSink } from "@sebesjoberg/logkit/otlp";
 
 const collector = "https://otel.example.com";
 const resource = { "service.name": "shop-web" };
-const spans = getOtlpHttpSpanSink({ url: `${collector}/v1/traces`, resource });
 
-export const logger = createLogger({
+export const telemetry = createTelemetry({
   category: "app",
   sinks: [getOtlpHttpSink({ url: `${collector}/v1/logs`, resource })],
+  spans: getOtlpHttpSpanSink({ url: `${collector}/v1/traces`, resource }),
 });
-export const tracedFetch = createTracedFetch({ logger, spans });
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
 This module works unchanged in the browser and on the server, with no route to add. What it costs:

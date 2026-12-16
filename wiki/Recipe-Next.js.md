@@ -12,7 +12,7 @@ npm install @sebesjoberg/logkit
 `lib/log.ts`:
 
 ```ts
-import { createLogger, createTracedFetch, getConsoleSink } from "@sebesjoberg/logkit";
+import { createTelemetry, getConsoleSink } from "@sebesjoberg/logkit";
 import { getAppSinks } from "@sebesjoberg/logkit/otlp";
 
 export const sinks = getAppSinks({
@@ -20,8 +20,12 @@ export const sinks = getAppSinks({
   otlpEndpoint: () => process.env.OTLP_ENDPOINT,
 });
 
-export const logger = createLogger({ category: "app", sinks: [getConsoleSink(), sinks.logs] });
-export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
+export const telemetry = createTelemetry({
+  category: "app",
+  sinks: [getConsoleSink(), sinks.logs],
+  spans: sinks.spans,
+});
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
 `app/api/logkit/route.ts`:

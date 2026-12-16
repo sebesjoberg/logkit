@@ -55,12 +55,12 @@ answer and on the console.
 ## In the browser
 
 ```ts
-import { createLogger, createTracedFetch, getHttpSinks } from "@sebesjoberg/logkit";
+import { createTelemetry, getHttpSinks } from "@sebesjoberg/logkit";
 
 const sinks = getHttpSinks({ url: "/api/logkit" });
 
-export const logger = createLogger({ category: "app", sinks: [sinks.logs] });
-export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
+export const telemetry = createTelemetry({ category: "app", sinks: [sinks.logs], spans: sinks.spans });
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
 Records and spans go to the same URL, in one batch. A request made with `tracedFetch` that fails is logged with

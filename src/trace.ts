@@ -1,5 +1,6 @@
 import { reportSpanSinkErrorToConsole } from "./console-sink.js";
-import { containRejection } from "./types.js";
+import type { Logger } from "./logger.js";
+import { containRejection, isSpanAttributeValue } from "./types.js";
 import type { SpanAttributeValue, SpanRecord, SpanSink } from "./types.js";
 
 export interface TraceContext {
@@ -36,15 +37,41 @@ export interface TracedRequest {
     url: URL;
 }
 
+/** What `startSpan` and `withSpan` of `createTelemetry` take besides the name. */
 export interface SpanOptions {
-    /** Low cardinality: what the work is, without ids. */
-    name: string;
-    /** Where the span is written. */
-    spans: SpanSink;
-    /** A `traceparent` value: the new span becomes a child of its span. Left out or not valid: a new trace. */
-    parent?: string;
+    /**
+     * The span this one is a child of: a `Span`, or a `traceparent` value. Left out or not valid: a new trace.
+     */
+    parent?: Span | string;
+    /** Set when the span starts. Strings, numbers and booleans. */
     attributes?: Record<string, SpanAttributeValue>;
 }
+
+export type DisposeKey = SymbolConstructor extends { readonly dispose: infer Key extends symbol } ? Key : never;
+
+/** `using` support, present where the compiler's `lib` knows `Symbol.dispose`. */
+export type Disposal = { [Key in DisposeKey]: () => void };
+
+/**
+ * A span that is running. It is written to the span sink when it ends, once. With `using`, it ends when the
+ * block is left.
+ */
+export type Span = Disposal & {
+    /** 32 lowercase hex characters. */
+    readonly traceId: string;
+    /** 16 lowercase hex characters. */
+    readonly spanId: string;
+    /** The span as a W3C `traceparent` value: the `traceparent` header of a request that belongs under it. */
+    readonly traceparent: string;
+    /** A logger whose records carry this span's trace id and span id, so a trace backend shows them on it. */
+    readonly logger: Logger;
+    /** Sets an attribute. A value that is not a string, a finite number or a boolean is ignored. */
+    set(key: string, value: SpanAttributeValue): void;
+    /** Marks the span as failed: the status `error` and `error.type`, the error's `name`. */
+    fail(error?: unknown): void;
+    /** Ends the span and writes it. Later calls, and `set` and `fail` after it, do nothing. */
+    end(): void;
+};
 
 const defaultPorts: Record<string, number> = { "http:": 80, "https:": 443 };
 // The methods the OpenTelemetry HTTP conventions know; any other is reported as `_OTHER`.
@@ -200,41 +227,65 @@ function startClientSpan(
     };
 }
 
+// Older runtimes have no Symbol.dispose, so it is looked up instead of assumed.
+function addDispose<T extends object>(target: T, dispose: () => void): asserts target is T & Disposal {
+    const key: unknown = Reflect.get(Symbol, "dispose");
+    if (typeof key === "symbol") Object.defineProperty(target, key, { value: dispose });
+}
+
 /**
- * Times `run` and writes one `internal` span when it settles. When `run` throws or rejects, the span has the
- * status `error` and an `error.type` attribute, and the error is passed on unchanged. `run` gets the
- * `traceparent` of the new span: pass it as the `traceparent` header of a traced fetch, or as `parent` of
- * another `withSpan`, to make child spans. Nothing is carried over implicitly.
+ * Starts an `internal` span. Without a sink, or under a parent that is not sampled, it is never written, but it
+ * still has ids and a `traceparent`, so requests and records under it share its trace.
  */
-export async function withSpan<T>(options: SpanOptions, run: (traceparent: string) => T | Promise<T>): Promise<T> {
-    const parent = parseTraceparent(options.parent ?? "");
+export function startSpan(name: string, options: SpanOptions, sink: SpanSink | undefined, logger: Logger): Span {
+    const parentValue = typeof options.parent === "string" ? options.parent : options.parent?.traceparent;
+    const parent = parseTraceparent(parentValue ?? "");
     const context = parent === undefined ? createTraceContext() : { ...parent, spanId: randomHex(8) };
+    const attributes: Record<string, SpanAttributeValue> = {};
+    for (const [key, value] of Object.entries(options.attributes ?? {})) {
+        if (isSpanAttributeValue(value)) attributes[key] = value;
+    }
     const startTime = Date.now();
     const startedAt = performance.now();
     let failure: string | undefined;
-    try {
-        return await run(formatTraceparent(context));
-    } catch (error) {
-        failure = errorType(error);
-        throw error;
-    } finally {
-        if (context.sampled) {
-            emit(options.spans, {
+    let ended = false;
+
+    function end(): void {
+        if (ended) return;
+        ended = true;
+        if (sink === undefined || !context.sampled) return;
+        emit(
+            sink,
+            {
                 traceId: context.traceId,
                 spanId: context.spanId,
                 ...(parent === undefined ? {} : { parentSpanId: parent.spanId }),
-                name: options.name,
+                name,
                 kind: "internal",
                 startTime,
                 endTime: startTime + performance.now() - startedAt,
                 status: failure === undefined ? "unset" : "error",
-                attributes:
-                    failure === undefined
-                        ? { ...options.attributes }
-                        : { ...options.attributes, "error.type": failure },
-            });
-        }
+                attributes: failure === undefined ? attributes : { ...attributes, "error.type": failure },
+            },
+            logger,
+        );
     }
+
+    const span = {
+        traceId: context.traceId,
+        spanId: context.spanId,
+        traceparent: formatTraceparent(context),
+        logger: logger.with({ traceId: context.traceId, spanId: context.spanId }),
+        set(key: string, value: SpanAttributeValue): void {
+            if (!ended && isSpanAttributeValue(value)) attributes[key] = value;
+        },
+        fail(error?: unknown): void {
+            if (!ended) failure = errorType(error);
+        },
+        end,
+    };
+    addDispose(span, end);
+    return span;
 }
 
 /**

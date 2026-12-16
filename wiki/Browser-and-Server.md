@@ -10,7 +10,7 @@ browser-specific is touched unless it exists, and no polyfill is needed.
 | HTTP, OTLP and batching sinks   | yes                                      | yes, with the global `fetch`                            |
 | Sending the queue on page leave | `sendBeacon` or a keepalive `fetch`      | none: `await logger.dispose()` before the process exits |
 | Flush interval and retry timers | normal timers                            | unreferenced where timers have `unref`, as in Node      |
-| `createTracedFetch` by default  | `traceparent` on same-origin requests    | on no request, until `propagateTo` says which           |
+| `telemetry.fetch` by default    | `traceparent` on same-origin requests    | on no request, until `propagateTo` says which           |
 | `@sebesjoberg/logkit/server`    | not meant for it                         | yes                                                     |
 | `@sebesjoberg/logkit/node`      | no: it imports `node:async_hooks`        | Node, and runtimes that provide that module             |
 | Unhandled errors                | not registered; see [[Getting Started]]  | not registered; see [[Getting Started]]                 |
@@ -21,7 +21,7 @@ An unreferenced timer does not keep the process alive, so neither a queue waitin
 batch waiting to be retried against an unreachable backend stops Node from exiting. What is still queued at
 that point is lost. To deliver it, `await logger.dispose()` (or `await logger.flush()`) before the process
 exits: while that promise is pending, the retry wait does keep the process alive, until the batch is delivered
-or its attempts are used up.
+or its attempts are used up. With `createTelemetry`, `await telemetry.dispose()` does the same for the span sink.
 
 ## A relative URL on a server
 
@@ -31,8 +31,8 @@ the server, as a client component is while it is rendered there.
 
 The sink then sends nothing and retries nothing. Its first record throws an error that says so, which the logger
 reports like any sink failure: to `onSinkError`, or once to the console. Every record written to that sink on the
-server is discarded at once, and `flush()` returns immediately. A span sink behaves the same: `createTracedFetch`
-reports its error once, as a warning to its `logger`, or to the console when it has none, as `withSpan` does.
+server is discarded at once, and `flush()` returns immediately. A span sink behaves the same: the first failure
+of the span sink given to `createTelemetry` is reported once, as a warning to the telemetry's logger.
 
 To log from both sides, use `getAppSinks`, which picks the destination by where it runs; see
 [[Server and Client Apps]]. Otherwise give the sink an absolute URL on the server, or leave it out there. A sink

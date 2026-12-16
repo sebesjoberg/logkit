@@ -1,14 +1,15 @@
 # Sinks
 
-| Sink                       | Import from                | What it does                                                 |
-| -------------------------- | -------------------------- | ------------------------------------------------------------ |
-| `getConsoleSink()`         | `@sebesjoberg/logkit`      | Writes to `console.debug`, `info`, `warn` or `error`.        |
-| `getHttpSink(options)`     | `@sebesjoberg/logkit`      | Posts batches as JSON to your own backend.                   |
-| `getHttpSinks(options)`    | `@sebesjoberg/logkit`      | A log sink and a span sink that post one batch together.     |
-| `getOtlpHttpSink(options)` | `@sebesjoberg/logkit/otlp` | Posts batches as OTLP/HTTP JSON to a collector.              |
-| `getFaroSinks(options)`    | `@sebesjoberg/logkit/faro` | Posts records and spans in one Faro payload to a collector.  |
-| `getMemorySink(options?)`  | `@sebesjoberg/logkit`      | Keeps the latest records, for tests and for an in-page view. |
-| `sampled(sink, options)`   | `@sebesjoberg/logkit`      | Wraps a sink and passes on a share of its records.           |
+| Sink                        | Import from                | What it does                                                      |
+| --------------------------- | -------------------------- | ----------------------------------------------------------------- |
+| `getConsoleSink()`          | `@sebesjoberg/logkit`      | Writes to `console.debug`, `info`, `warn` or `error`.             |
+| `getHttpSink(options)`      | `@sebesjoberg/logkit`      | Posts batches as JSON to your own backend.                        |
+| `getHttpSinks(options)`     | `@sebesjoberg/logkit`      | A log sink and a span sink that post one batch together.          |
+| `getOtlpHttpSink(options)`  | `@sebesjoberg/logkit/otlp` | Posts batches as OTLP/HTTP JSON to a collector.                   |
+| `getOtlpHttpSinks(options)` | `@sebesjoberg/logkit/otlp` | Posts records and spans as OTLP in one batch to your own backend. |
+| `getFaroSinks(options)`     | `@sebesjoberg/logkit/faro` | Posts records and spans in one Faro payload to a collector.       |
+| `getMemorySink(options?)`   | `@sebesjoberg/logkit`      | Keeps the latest records, for tests and for an in-page view.      |
+| `sampled(sink, options)`    | `@sebesjoberg/logkit`      | Wraps a sink and passes on a share of its records.                |
 
 To write your own, see [[Writing a Sink]].
 
@@ -97,12 +98,12 @@ The body is described in [[Backend Endpoint]].
 queue, leave on one timer, and go in one request to one URL. When the page is hidden, one beacon carries both.
 
 ```ts
-import { createLogger, createTracedFetch, getHttpSinks } from "@sebesjoberg/logkit";
+import { createTelemetry, getHttpSinks } from "@sebesjoberg/logkit";
 
-export const sinks = getHttpSinks({ url: "/api/logkit" });
+const sinks = getHttpSinks({ url: "/api/logkit" });
 
-export const logger = createLogger({ category: "app", sinks: [sinks.logs] });
-export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
+export const telemetry = createTelemetry({ category: "app", sinks: [sinks.logs], spans: sinks.spans });
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
 - It takes the options of `getHttpSink`. `maxBatchSize` and `maxQueueSize` count records and spans together, so
@@ -113,8 +114,8 @@ export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
 - It returns `{ logs, spans, flush, dispose }`. `flush()` on the pair or on either sink sends the shared batch.
 - Disposing one sink stops what is written to it, and the other keeps working. The batch is sent and its timer
   and page listeners released when both are disposed, or with the pair's `dispose()`. So disposing the logger
-  does not lose the spans that come after it. Before the application stops, call `await sinks.flush()` and then
-  `sinks.dispose()`.
+  does not lose the spans that come after it. `await telemetry.dispose()` flushes and disposes both sinks, which
+  releases the pair; call it before the application stops.
 
 ## OTLP
 
@@ -143,6 +144,31 @@ Takes the options of the HTTP sink, with two differences: `resource` (resource a
 without sending it. Its options are `propertyPrefix` (a prefix for the attributes that come from properties) and
 `attributes` (set on every record, after its properties).
 
+### Records and spans in one OTLP batch
+
+`getOtlpHttpSinks(options)` is `getHttpSinks` with an OTLP body. Records and spans wait in one queue, leave on
+one timer, and go in one request to one URL.
+
+```ts
+import { createTelemetry } from "@sebesjoberg/logkit";
+import { getOtlpHttpSinks } from "@sebesjoberg/logkit/otlp";
+
+const otlp = getOtlpHttpSinks({ url: "/otlp", resource: { "service.name": "shop-browser" } });
+
+export const telemetry = createTelemetry({ category: "app", sinks: [otlp.logs], spans: otlp.spans });
+export const { logger, fetch: tracedFetch } = telemetry;
+```
+
+- It takes the options of `getOtlpHttpSink`, and returns `{ logs, spans, flush, dispose }` as `getHttpSinks`
+  does.
+- The body holds `resourceLogs` and `resourceSpans` in one object. An empty part is left out.
+- A collector takes logs at `/v1/logs` and traces at `/v1/traces`, so it cannot take this body. `url` is a route
+  of your own backend that passes each part on to its path; [[ASP.NET Core|Recipe ASP.NET Core]] has one.
+- Records and spans the sinks discarded are reported together as one `warn` record in the category `logkit`,
+  "Dropped {count} log records and spans". `getOtlpHttpSpanSink` does not report the spans it discards, because
+  OTLP traces have no place for the count.
+- `await telemetry.dispose()` flushes and disposes both sinks, which releases the pair.
+
 ## Faro
 
 `getFaroSinks(options)` returns a log sink and a span sink that post [Grafana Faro](https://grafana.com/oss/faro/)'s
@@ -151,17 +177,17 @@ collector's Faro receiver: `faroreceiver` in the OpenTelemetry Collector (contri
 Alloy. No backend route is needed. The setup is in [[Faro Receiver|Recipe Faro Receiver]].
 
 ```ts
-import { createLogger, createTracedFetch } from "@sebesjoberg/logkit";
+import { createTelemetry } from "@sebesjoberg/logkit";
 import { getFaroSinks } from "@sebesjoberg/logkit/faro";
 
-export const sinks = getFaroSinks({
+const sinks = getFaroSinks({
   url: "https://faro.example.com/",
   app: { name: "shop-web", version: "1.4.0", environment: "production" },
   context: () => ({ "page.path": location.pathname }),
 });
 
-export const logger = createLogger({ category: "app", sinks: [sinks.logs] });
-export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
+export const telemetry = createTelemetry({ category: "app", sinks: [sinks.logs], spans: sinks.spans });
+export const { logger, fetch: tracedFetch } = telemetry;
 ```
 
 Takes the options of the HTTP sink, with two differences: `app` (required), and `context` returns strings,
@@ -272,6 +298,6 @@ export const logger = createLogger({
 
 `ConsoleSinkOptions`, `SampledOptions`, `HttpSinkOptions`, `CombinedSinks`, `MemorySink`, `MemorySinkOptions`, `BatchingSink`, `BatchOptions`, `TransportOptions` and
 `SerializeLimits` are exported from `@sebesjoberg/logkit`. `OtlpHttpSinkOptions`, `OtlpMappingOptions`,
-`OtlpAttributeValue` and the request types (`OtlpLogsRequest`, `OtlpScopeLogs`, `OtlpLogRecord`, `OtlpKeyValue`,
-`OtlpAnyValue`) are exported from `@sebesjoberg/logkit/otlp`. `FaroSinksOptions`, `FaroApp`, `FaroLog` and
+`OtlpAttributeValue` and the request types (`OtlpLogsRequest`, `OtlpCombinedRequest`, `OtlpScopeLogs`,
+`OtlpLogRecord`, `OtlpKeyValue`, `OtlpAnyValue`) are exported from `@sebesjoberg/logkit/otlp`. `FaroSinksOptions`, `FaroApp`, `FaroLog` and
 `FaroPayload` are exported from `@sebesjoberg/logkit/faro`.

@@ -1,6 +1,6 @@
 # logkit [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![npm version](https://img.shields.io/npm/v/@sebesjoberg/logkit.svg?style=flat)](https://www.npmjs.com/package/@sebesjoberg/logkit) [![Weekly downloads](https://img.shields.io/npm/dw/@sebesjoberg/logkit.svg)](https://www.npmjs.com/package/@sebesjoberg/logkit) [![Build and Test](https://github.com/sebesjoberg/logkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sebesjoberg/logkit/actions/workflows/ci.yml) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-Structured logging for TypeScript in the browser and on the server, with no dependencies.
+Structured logging and lightweight tracing for TypeScript in the browser and on the server, with no dependencies.
 
 ## Install
 
@@ -44,6 +44,37 @@ try {
 }
 ```
 
+To trace as well, create the logger with `createTelemetry`. It gives you the logger, a `fetch` that sets the W3C
+`traceparent` header, and spans, all writing to the same sinks:
+
+```ts
+// log.ts
+import { createTelemetry, getConsoleSink, getHttpSinks } from "@sebesjoberg/logkit";
+
+const sinks = getHttpSinks({ url: "/api/logkit" });
+
+export const telemetry = createTelemetry({
+  category: "app",
+  sinks: [getConsoleSink(), sinks.logs],
+  spans: sinks.spans,
+});
+export const { logger, fetch: tracedFetch } = telemetry;
+```
+
+```ts
+// checkout.ts
+import { telemetry } from "./log";
+
+export function checkOut(cartId: number): Promise<Response> {
+  return telemetry.withSpan("check out", (span) =>
+    telemetry.fetch(`/api/carts/${cartId}/order`, { method: "POST", headers: { traceparent: span.traceparent } }),
+  );
+}
+```
+
+The browser posts records and spans to `/api/logkit`; `createRelayHandler` from `@sebesjoberg/logkit/server` is a
+ready-made route for it.
+
 ![Grafana Explore listing warn and error records from a browser, with one record opened to show its template, properties, trace id and span id as fields](https://raw.githubusercontent.com/sebesjoberg/logkit-demo/main/docs/grafana-logs.png)
 
 Records from the [demo](https://github.com/sebesjoberg/logkit-demo) page in Grafana, sent through its relay as
@@ -63,8 +94,11 @@ OTLP: the properties, the template and the trace id of each record are fields to
 - Console lines with the time, level and category, coloured by level in a terminal and in developer tools.
 - Your own sink is a function; `createBatchingSink` adds batching, a capped queue, retries and sending on page
   leave.
+- `createTelemetry`: the logger, a traced `fetch` and spans in one object, with one `flush()` and `dispose()`.
 - W3C trace context (`traceparent`) on `fetch`, with a warning logged when a request fails.
-- Client spans for those requests, sent like the records, so the server's span has a parent in the trace backend.
+- Client spans for those requests, and spans of your own with `startSpan` and `withSpan`, sent like the records,
+  so the server's span has a parent in the trace backend. Tracing is kept small on purpose; see
+  [Tracing](https://github.com/sebesjoberg/logkit/wiki/Tracing).
 - A ready-made backend endpoint, `createRelayHandler`, that validates the batches, stamps who the user is and
   forwards them as OTLP, and the functions it is made of.
 - One `log.ts` for server and client code in Next.js and TanStack Start, with `getAppSinks`.
