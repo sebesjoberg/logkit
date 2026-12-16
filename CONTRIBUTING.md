@@ -56,13 +56,14 @@ The required check is `build`. It passes when all of these pass:
 The package supports Node 20, but the test runner needs Node 22, so Node 20 is covered by the smoke test only. Keep
 `scripts/smoke.mjs` free of dependencies so that it runs everywhere.
 
-Three more workflows run on a pull request and are not required:
+Two more workflows run on a pull request and are not required:
 
 - **Preview** publishes the pull request's build to [pkg.pr.new](https://pkg.pr.new) and comments the install
   command, so a change can be tried in another project before it is released.
-- **Demo** installs the pull request's build into [logkit-demo](https://github.com/sebesjoberg/logkit-demo) and runs
-  its end-to-end tests. A change to the public API can fail it until the demo is updated; say so in the pull request.
 - **CodeQL** scans the code.
+
+No workflow here runs [logkit-demo](https://github.com/sebesjoberg/logkit-demo): the demo follows logkit's
+releases, not the other way round. To try a change in it before a release, see below.
 
 ## Trying a change in the demo
 
