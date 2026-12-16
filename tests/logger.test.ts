@@ -17,10 +17,6 @@ function messages(records: readonly LogRecord[]): string[] {
     return records.map((record) => record.message);
 }
 
-function raiseError(): void {
-    window.dispatchEvent(new ErrorEvent("error", { message: "boom", error: new Error("boom") }));
-}
-
 afterEach(() => {
     for (const logger of loggers.splice(0)) logger.dispose();
 });
@@ -315,42 +311,6 @@ describe("console and backend together", () => {
         expect(consoleDebug).toHaveBeenCalledTimes(1);
         expect(consoleInfo).toHaveBeenCalledTimes(1);
         expect(sentMessages()).toEqual(["slow response", "save failed"]);
-    });
-
-    it("sends uncaught errors to the backend unless capturing is turned off", async () => {
-        const logger = createWith();
-        raiseError();
-        await logger.flush();
-        expect(sentMessages()).toEqual(["Uncaught error: boom"]);
-
-        logger.dispose();
-        fetch.mockClear();
-        const withoutCapture = createWith({ captureGlobalErrors: false });
-        raiseError();
-        await withoutCapture.flush();
-        expect(sentMessages()).toEqual([]);
-    });
-
-    it("logs captured errors under the logger's category and the configured subcategory", () => {
-        const defaults = getMemorySink();
-        const custom = getMemorySink();
-        create({ category: "app", sinks: [defaults] });
-        create({ category: "app", sinks: [custom], captureGlobalErrors: { category: "crash" } });
-
-        raiseError();
-
-        expect(defaults.records[0]?.category).toEqual(["app", "unhandled"]);
-        expect(custom.records[0]?.category).toEqual(["app", "crash"]);
-    });
-
-    it("stops capturing errors once disposed", () => {
-        const sink = getMemorySink();
-        const logger = create({ sinks: [sink] });
-
-        logger.dispose();
-        raiseError();
-
-        expect(sink.records).toHaveLength(0);
     });
 
     it("does not send the backend its own delivery failures", async () => {

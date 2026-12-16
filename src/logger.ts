@@ -1,5 +1,3 @@
-import { installGlobalErrorHandlers } from "./errors.js";
-import type { GlobalErrorHandlerOptions } from "./errors.js";
 import { renderTemplate } from "./render.js";
 import { logLevels } from "./types.js";
 import type { FlushableSink, LogLevel, LogRecord } from "./types.js";
@@ -15,11 +13,6 @@ export interface SinkConfig {
     categories?: readonly Category[];
 }
 
-export interface GlobalErrorCaptureOptions extends GlobalErrorHandlerOptions {
-    /** Subcategory the errors are logged under. Default `"unhandled"`. */
-    category?: Category;
-}
-
 export interface LoggerOptions {
     /** Category of the root logger. Default none. */
     category?: Category;
@@ -27,11 +20,6 @@ export interface LoggerOptions {
     sinks: readonly (FlushableSink | SinkConfig)[];
     /** Minimum level for sinks that set none. Default `"debug"`. */
     minLevel?: LogLevel;
-    /**
-     * Logs uncaught errors and unhandled promise rejections through this logger. Default `true`;
-     * outside a browser there is nothing to listen to and it does nothing.
-     */
-    captureGlobalErrors?: boolean | GlobalErrorCaptureOptions;
 }
 
 export interface Logger {
@@ -51,7 +39,7 @@ export interface Logger {
 export interface RootLogger extends Logger {
     /** Flushes every sink that has a `flush`. Never rejects. */
     flush(): Promise<void>;
-    /** Removes the global error handlers, disposes every sink that has a `dispose` and stops logging. */
+    /** Disposes every sink that has a `dispose` and stops logging. */
     dispose(): void;
 }
 
@@ -156,13 +144,6 @@ export function createLogger(options: LoggerOptions): RootLogger {
     }
 
     const root = loggerAt(toSegments(options.category));
-    const capture = options.captureGlobalErrors ?? true;
-    let uninstall: (() => void) | undefined;
-    if (capture !== false) {
-        const captureOptions = capture === true ? {} : capture;
-        uninstall = installGlobalErrorHandlers(root.child(captureOptions.category ?? "unhandled"), captureOptions);
-    }
-
     async function flush(): Promise<void> {
         await Promise.all(
             targets.map(async ({ sink }) => {
@@ -176,8 +157,6 @@ export function createLogger(options: LoggerOptions): RootLogger {
     }
 
     function dispose(): void {
-        uninstall?.();
-        uninstall = undefined;
         disposed = true;
         for (const { sink } of targets) {
             try {

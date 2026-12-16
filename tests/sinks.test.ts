@@ -59,7 +59,7 @@ describe("custom batching sink", () => {
 
     it("sends mapped records through the custom send, a full batch at once and the rest on flush", async () => {
         const { sink, bodies } = createSink();
-        const logger = createLogger({ sinks: [sink], captureGlobalErrors: false });
+        const logger = createLogger({ sinks: [sink] });
 
         logger.info("one");
         logger.warn("two");

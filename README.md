@@ -5,7 +5,6 @@ Structured logging for browser apps, with no dependencies.
 - a small logger with `{Name}` message templates, levels and categories,
 - built-in sinks for the console, your own backend (batched JSON), an OTLP collector and memory,
 - a building block for writing your own batched sink,
-- capture of uncaught errors and unhandled promise rejections, rate-limited,
 - W3C trace context (`traceparent`) on `fetch`, with a warning logged when a request fails,
 - helpers for the backend endpoint that receives the batches,
 - lint rules for message templates, for ESLint and oxlint.
@@ -56,19 +55,16 @@ try {
 }
 ```
 
-Uncaught errors and unhandled promise rejections are logged through the same logger at `error` level.
-
 ## Logger
 
 **`createLogger(options): RootLogger`**
 Each logger owns its sinks. Loggers created separately share nothing, and there is no global state.
 
-| Option                | Default   | Meaning                                                                                   |
-| --------------------- | --------- | ----------------------------------------------------------------------------------------- |
-| `sinks`               | required  | Each entry is a sink, or `{ sink, minLevel?, categories? }`.                              |
-| `category`            | none      | Category of the root logger: a string or an array of segments.                            |
-| `minLevel`            | `"debug"` | Minimum level for sinks that set none.                                                    |
-| `captureGlobalErrors` | `true`    | `false`, or `installGlobalErrorHandlers` options plus `category` (default `"unhandled"`). |
+| Option     | Default   | Meaning                                                        |
+| ---------- | --------- | -------------------------------------------------------------- |
+| `sinks`    | required  | Each entry is a sink, or `{ sink, minLevel?, categories? }`.   |
+| `category` | none      | Category of the root logger: a string or an array of segments. |
+| `minLevel` | `"debug"` | Minimum level for sinks that set none.                         |
 
 A sink entry's `categories` is a list of category prefixes: `categories: [["app", "orders"]]` passes records from
 `app.orders` and everything below it.
@@ -94,10 +90,10 @@ A sink entry's `categories` is a list of category prefixes: `categories: [["app"
 
 The root logger also has:
 
-| Method                   | Meaning                                                           |
-| ------------------------ | ----------------------------------------------------------------- |
-| `flush(): Promise<void>` | Flushes every sink that has a `flush`. Never rejects.             |
-| `dispose()`              | Removes the error handlers, disposes the sinks and stops logging. |
+| Method                   | Meaning                                               |
+| ------------------------ | ----------------------------------------------------- |
+| `flush(): Promise<void>` | Flushes every sink that has a `flush`. Never rejects. |
+| `dispose()`              | Disposes the sinks and stops logging.                 |
 
 A record, as sinks receive it:
 
@@ -169,7 +165,7 @@ and `clear()`.
 
 ```ts
 const sink = getMemorySink();
-const logger = createLogger({ sinks: [sink], captureGlobalErrors: false });
+const logger = createLogger({ sinks: [sink] });
 
 saveOrder(logger, order);
 
@@ -231,21 +227,7 @@ export const vendorSink = createBatchingSink<WireRecord>({
 **`toWireRecord(record, limits?)`** converts a record to plain JSON data (see [Wire format](#wire-format)), and
 **`toJsonSafe(value, limits?)`** does the same for a single value.
 
-## Errors and trace context
-
-**`installGlobalErrorHandlers(logger, options?): () => void`**
-What `captureGlobalErrors` uses, for installing the handlers yourself. Listens to `error` and `unhandledrejection`
-on `window` and logs to the given logger at `error` level with `message`, `source`, `line`, `column` and `error`.
-Returns a function that removes the listeners.
-
-| Option              | Default  | Meaning                                                                     |
-| ------------------- | -------- | --------------------------------------------------------------------------- |
-| `maxErrors`         | 10       | Records logged per window. The rest are counted.                            |
-| `windowMs`          | 60000    | Window length. At its end one "Suppressed {count} errors" record is logged. |
-| `ignoreScriptError` | `true`   | Skip the `"Script error."` reported for cross-origin scripts.               |
-| `target`            | `window` | Where to listen.                                                            |
-
-Identical consecutive errors are logged once per window and counted in the same summary.
+## Trace context
 
 **`createTracedFetch(options?): typeof fetch`**
 A `fetch` wrapper. For matching requests it sets a `traceparent` header (or continues one the caller set). When a

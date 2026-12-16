@@ -1,10 +1,9 @@
 {
     "name": "@sebesjoberg/logkit",
     "version": "0.1.0",
-    "description": "Dependency-free browser logging: a small structured logger with console, batching HTTP and OTLP sinks, global error capture, W3C trace context on fetch and helpers for the receiving endpoint.",
+    "description": "Dependency-free structured logging for TypeScript: a small logger with console, batching HTTP and OTLP sinks, W3C trace context on fetch, helpers for the receiving endpoint and lint rules for message templates.",
     "keywords": [
         "browser",
-        "error-tracking",
         "eslint-plugin",
         "frontend",
         "logger",
