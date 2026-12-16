@@ -23,7 +23,6 @@ function raiseError(): void {
 
 afterEach(() => {
     for (const logger of loggers.splice(0)) logger.dispose();
-    localStorage.clear();
 });
 
 describe("logger", () => {
@@ -316,48 +315,6 @@ describe("console and backend together", () => {
         expect(consoleDebug).toHaveBeenCalledTimes(1);
         expect(consoleInfo).toHaveBeenCalledTimes(1);
         expect(sentMessages()).toEqual(["slow response", "save failed"]);
-    });
-
-    it("sends verbose records when the level override is stored in localStorage", async () => {
-        localStorage.setItem("logkit:level", "debug");
-        const logger = createWith();
-
-        logger.debug("cache miss");
-        await logger.flush();
-
-        expect(sentMessages()).toEqual(["cache miss"]);
-    });
-
-    it("reads the override from a custom key and ignores a value that is not a level", async () => {
-        localStorage.setItem("support:level", "loud");
-        const logger = createWith({ levelOverrideKey: "support:level" });
-
-        logger.debug("cache miss");
-        await logger.flush();
-
-        expect(logger.getLevelOverride()).toBeUndefined();
-        expect(sentMessages()).toEqual([]);
-    });
-
-    it("ignores a stored override when the key is turned off", () => {
-        localStorage.setItem("logkit:level", "debug");
-
-        expect(createWith({ levelOverrideKey: false }).getLevelOverride()).toBeUndefined();
-    });
-
-    it("switches the override at runtime and remembers it for the next page load", async () => {
-        const logger = createWith();
-
-        logger.setLevelOverride("debug");
-        logger.debug("verbose on");
-        logger.setLevelOverride(undefined);
-        logger.debug("verbose off");
-        await logger.flush();
-
-        expect(sentMessages()).toEqual(["verbose on"]);
-        expect(localStorage.getItem("logkit:level")).toBeNull();
-        logger.setLevelOverride("error");
-        expect(localStorage.getItem("logkit:level")).toBe("error");
     });
 
     it("sends uncaught errors to the backend unless capturing is turned off", async () => {

@@ -9,7 +9,7 @@ export function captureLogger(options: Partial<LoggerOptions> = {}): {
     records: readonly LogRecord[];
 } {
     const sink = getMemorySink();
-    const logger = createLogger({ sinks: [sink], captureGlobalErrors: false, levelOverrideKey: false, ...options });
+    const logger = createLogger({ sinks: [sink], captureGlobalErrors: false, ...options });
     return { logger, records: sink.records };
 }
 

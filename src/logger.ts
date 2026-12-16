@@ -1,7 +1,7 @@
 import { installGlobalErrorHandlers } from "./errors.js";
 import type { GlobalErrorHandlerOptions } from "./errors.js";
 import { renderTemplate } from "./render.js";
-import { isLogLevel, logLevels } from "./types.js";
+import { logLevels } from "./types.js";
 import type { FlushableSink, LogLevel, LogRecord } from "./types.js";
 
 /** A category as one segment or a list of segments. */
@@ -28,11 +28,6 @@ export interface LoggerOptions {
     /** Minimum level for sinks that set none. Default `"debug"`. */
     minLevel?: LogLevel;
     /**
-     * `localStorage` key holding a level that replaces every sink's minimum level in this browser,
-     * so verbose logging can be turned on for one user. Default `"logkit:level"`; `false` turns it off.
-     */
-    levelOverrideKey?: string | false;
-    /**
      * Logs uncaught errors and unhandled promise rejections through this logger. Default `true`;
      * outside a browser there is nothing to listen to and it does nothing.
      */
@@ -58,10 +53,6 @@ export interface RootLogger extends Logger {
     flush(): Promise<void>;
     /** Removes the global error handlers, disposes every sink that has a `dispose` and stops logging. */
     dispose(): void;
-    /** Stores (or with `undefined` clears) the level override and applies it at once. */
-    setLevelOverride(level: LogLevel | undefined): void;
-    /** The level override currently in effect. */
-    getLevelOverride(): LogLevel | undefined;
 }
 
 interface Target {
@@ -86,25 +77,9 @@ function isProperties(value: unknown): value is Record<string, unknown> {
     return prototype === Object.prototype || prototype === null;
 }
 
-function readOverride(key: string | false): LogLevel | undefined {
-    if (key === false) return undefined;
-    // Reading localStorage throws in some privacy modes and sandboxed frames, and outside a browser.
-    try {
-        const stored = localStorage.getItem(key);
-        return isLogLevel(stored) ? stored : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-function writeOverride(key: string | false, level: LogLevel | undefined): void {
-    if (key === false) return;
-    try {
-        if (level === undefined) localStorage.removeItem(key);
-        else localStorage.setItem(key, level);
-    } catch {
-        return;
-    }
+function accepts(target: Target, level: LogLevel, category: readonly string[]): boolean {
+    if (logLevels.indexOf(level) < logLevels.indexOf(target.minLevel)) return false;
+    return target.categories?.some((prefix) => startsWith(category, prefix)) ?? true;
 }
 
 /**
@@ -112,7 +87,6 @@ function writeOverride(key: string | false, level: LogLevel | undefined): void {
  * their root's sinks.
  */
 export function createLogger(options: LoggerOptions): RootLogger {
-    const overrideKey = options.levelOverrideKey ?? "logkit:level";
     const defaultLevel = options.minLevel ?? "debug";
     const targets = options.sinks.map((entry): Target => {
         const config = typeof entry === "function" ? { sink: entry } : entry;
@@ -123,13 +97,7 @@ export function createLogger(options: LoggerOptions): RootLogger {
             busy: false,
         };
     });
-    let override = readOverride(overrideKey);
     let disposed = false;
-
-    function accepts(target: Target, level: LogLevel, category: readonly string[]): boolean {
-        if (logLevels.indexOf(level) < logLevels.indexOf(override ?? target.minLevel)) return false;
-        return target.categories?.some((prefix) => startsWith(category, prefix)) ?? true;
-    }
 
     function emit(
         category: readonly string[],
@@ -220,14 +188,5 @@ export function createLogger(options: LoggerOptions): RootLogger {
         }
     }
 
-    return {
-        ...root,
-        flush,
-        dispose,
-        setLevelOverride: (level) => {
-            override = level;
-            writeOverride(overrideKey, level);
-        },
-        getLevelOverride: () => override,
-    };
+    return { ...root, flush, dispose };
 }

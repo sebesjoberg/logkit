@@ -63,13 +63,12 @@ Uncaught errors and unhandled promise rejections are logged through the same log
 **`createLogger(options): RootLogger`**
 Each logger owns its sinks. Loggers created separately share nothing, and there is no global state.
 
-| Option                | Default          | Meaning                                                                                   |
-| --------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
-| `sinks`               | required         | Each entry is a sink, or `{ sink, minLevel?, categories? }`.                              |
-| `category`            | none             | Category of the root logger: a string or an array of segments.                            |
-| `minLevel`            | `"debug"`        | Minimum level for sinks that set none.                                                    |
-| `levelOverrideKey`    | `"logkit:level"` | `localStorage` key with a level that replaces every sink's minimum. `false` turns it off. |
-| `captureGlobalErrors` | `true`           | `false`, or `installGlobalErrorHandlers` options plus `category` (default `"unhandled"`). |
+| Option                | Default   | Meaning                                                                                   |
+| --------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| `sinks`               | required  | Each entry is a sink, or `{ sink, minLevel?, categories? }`.                              |
+| `category`            | none      | Category of the root logger: a string or an array of segments.                            |
+| `minLevel`            | `"debug"` | Minimum level for sinks that set none.                                                    |
+| `captureGlobalErrors` | `true`    | `false`, or `installGlobalErrorHandlers` options plus `category` (default `"unhandled"`). |
 
 A sink entry's `categories` is a list of category prefixes: `categories: [["app", "orders"]]` passes records from
 `app.orders` and everything below it.
@@ -95,19 +94,10 @@ A sink entry's `categories` is a list of category prefixes: `categories: [["app"
 
 The root logger also has:
 
-| Method                                 | Meaning                                                                        |
-| -------------------------------------- | ------------------------------------------------------------------------------ |
-| `flush(): Promise<void>`               | Flushes every sink that has a `flush`. Never rejects.                          |
-| `dispose()`                            | Removes the error handlers, disposes the sinks and stops logging.              |
-| `setLevelOverride(level \| undefined)` | Sets or clears the level override, and stores it under the `localStorage` key. |
-| `getLevelOverride()`                   | The override in effect.                                                        |
-
-To turn on verbose logging for one user, run this in their browser console and reload. Remove the key to turn it
-off.
-
-```js
-localStorage.setItem("logkit:level", "debug");
-```
+| Method                   | Meaning                                                           |
+| ------------------------ | ----------------------------------------------------------------- |
+| `flush(): Promise<void>` | Flushes every sink that has a `flush`. Never rejects.             |
+| `dispose()`              | Removes the error handlers, disposes the sinks and stops logging. |
 
 A record, as sinks receive it:
 
