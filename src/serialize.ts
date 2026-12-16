@@ -2,7 +2,7 @@ import { isSpanAttributeValue, isSpanId, isTraceId } from "./types.js";
 import type { JsonObject, JsonValue, LogRecord, SpanAttributeValue, SpanRecord, WireRecord } from "./types.js";
 
 export interface SerializeLimits {
-    /** Longer strings are cut and marked. Default 8000. */
+    /** Longer strings are cut to this length, ending in `...[truncated]`. Default 8000. */
     maxStringLength?: number;
     /** Objects nested deeper than this are replaced by a marker. Default 6. */
     maxDepth?: number;
@@ -28,9 +28,13 @@ function resolveLimits(limits: SerializeLimits | undefined): ResolvedLimits {
     };
 }
 
+const cutMarker = "...[truncated]";
+
+// The result stays within the limit, marker included, so a receiver with the same limit does not cut the marker off.
 function truncate(text: string, maxLength: number): string {
     if (text.length <= maxLength) return text;
-    return `${text.slice(0, maxLength)}...[truncated]`;
+    if (maxLength <= cutMarker.length) return text.slice(0, maxLength);
+    return text.slice(0, maxLength - cutMarker.length) + cutMarker;
 }
 
 function serializeError(error: Error, limits: ResolvedLimits, seen: Set<object>, depth: number): JsonObject {

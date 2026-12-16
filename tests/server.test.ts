@@ -1,3 +1,4 @@
+import { toWireRecord } from "../src/index.js";
 import { describe, expect, it } from "vitest";
 import { batchToOtlpLogs, batchToOtlpTraces, parseLogBatch, parseSpanBatch } from "../src/server.js";
 import type { ParseLimits, SpanParseLimits, WireBatch, WireSpanBatch } from "../src/server.js";
@@ -21,6 +22,23 @@ function parsedBatch(body: unknown, limits?: ParseLimits): WireBatch {
 }
 
 describe("parseLogBatch", () => {
+    it("keeps the marker of a string that the sink cut at the default limit", () => {
+        const record = toWireRecord({
+            timestamp: 1_700_000_000_000,
+            level: "info",
+            category: ["app"],
+            template: "Loaded {Body}",
+            message: "Loaded",
+            properties: { Body: "x".repeat(9000) },
+        });
+
+        const [parsed] = parsedBatch({ records: [record] }).records;
+
+        const body = parsed?.properties?.["Body"];
+        expect(typeof body === "string" && body.length).toBe(8000);
+        expect(body).toMatch(/\.\.\.\[truncated\]$/);
+    });
+
     it("accepts a batch as JSON text or as parsed JSON", () => {
         const body = { context: { release: "1.2.3" }, dropped: 2, records: [validRecord()] };
         const expected = {
