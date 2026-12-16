@@ -37,6 +37,18 @@ describe("console sink in a terminal", () => {
         expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\d\d:\d\d:20\.000 INFO {2}Started$/));
     });
 
+    it('writes the UTC time with a Z when timestamps are "utc", and the local time without one when they are on', () => {
+        const warn = vi.spyOn(console, "warn").mockReturnValue();
+        const record = logRecord({ timestamp: Date.UTC(2026, 0, 2, 3, 4, 5, 6), properties: {}, template: "Late" });
+        const local = new Date(2026, 0, 2, 3, 4, 5, 6).getTime();
+
+        getConsoleSink({ timestamps: "utc" })(record);
+        getConsoleSink({ timestamps: true })({ ...record, timestamp: local });
+
+        expect(warn).toHaveBeenNthCalledWith(1, "03:04:05.006Z WARN  [app.orders] Late");
+        expect(warn).toHaveBeenNthCalledWith(2, "03:04:05.006 WARN  [app.orders] Late");
+    });
+
     it("leaves the time out when timestamps are off", () => {
         const warn = vi.spyOn(console, "warn").mockReturnValue();
 

@@ -15,6 +15,7 @@ export type { FlushableSink, LogLevel, LogRecord, Sink } from "./types.js";
 export { getConsoleSink, type ConsoleSinkOptions } from "./console-sink.js";
 export { getMemorySink } from "./memory-sink.js";
 export type { MemorySink, MemorySinkOptions } from "./memory-sink.js";
+export { sampled, type SampledOptions } from "./sampled-sink.js";
 export { getHttpSink } from "./http-sink.js";
 export type { HttpSinkOptions } from "./http-sink.js";
 export { createBatchingSink } from "./sink.js";

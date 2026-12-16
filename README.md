@@ -42,6 +42,11 @@ try {
 }
 ```
 
+![Grafana Explore listing warn and error records from a browser, with one record opened to show its template, properties, trace id and span id as fields](https://raw.githubusercontent.com/sebesjoberg/logkit-demo/main/docs/grafana-logs.png)
+
+Records from the [demo](https://github.com/sebesjoberg/logkit-demo) page in Grafana, sent through its relay as
+OTLP: the properties, the template and the trace id of each record are fields to filter on.
+
 ## Features
 
 - No dependencies and no peer dependencies.
@@ -50,6 +55,8 @@ try {
 - Message templates with `{Name}` placeholders, levels, categories and child loggers, with methods named as on
   `console`.
 - Built-in sinks: console, batched JSON to your own backend, OTLP/HTTP to a collector, and memory for tests.
+- `sampled(sink, { rate })` passes on a share of the `debug` and `info` records of a busy category; `warn` and
+  `error` always pass.
 - Console lines with the time, level and category, coloured by level in a terminal and in developer tools.
 - Your own sink is a function; `createBatchingSink` adds batching, a capped queue, retries and sending on page
   leave.

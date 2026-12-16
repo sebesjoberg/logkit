@@ -41,6 +41,21 @@ describe("console sink in a browser", () => {
         );
     });
 
+    it('puts the UTC time with a Z in the styled prefix when timestamps are "utc"', () => {
+        const warn = vi.spyOn(console, "warn").mockReturnValue();
+        const timestamp = Date.UTC(2026, 0, 2, 23, 59, 58, 7);
+
+        getConsoleSink({ timestamps: "utc" })(logRecord({ timestamp, properties: {}, template: "Order is late" }));
+
+        expect(warn).toHaveBeenCalledWith(
+            "%c%s%c %s",
+            "color: #b8860b",
+            "23:59:58.007Z WARN  [app.orders]",
+            "",
+            "Order is late",
+        );
+    });
+
     it("writes what a custom format returns and nothing else", () => {
         const info = vi.spyOn(console, "info").mockReturnValue();
         const sink = getConsoleSink({ format: (record) => [`${record.category.join("/")}: ${record.message}`] });
