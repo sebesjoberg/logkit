@@ -6,6 +6,7 @@
 | `getHttpSink(options)`     | `@sebesjoberg/logkit`      | Posts batches as JSON to your own backend.                   |
 | `getHttpSinks(options)`    | `@sebesjoberg/logkit`      | A log sink and a span sink that post one batch together.     |
 | `getOtlpHttpSink(options)` | `@sebesjoberg/logkit/otlp` | Posts batches as OTLP/HTTP JSON to a collector.              |
+| `getFaroSinks(options)`    | `@sebesjoberg/logkit/faro` | Posts records and spans in one Faro payload to a collector.  |
 | `getMemorySink(options?)`  | `@sebesjoberg/logkit`      | Keeps the latest records, for tests and for an in-page view. |
 | `sampled(sink, options)`   | `@sebesjoberg/logkit`      | Wraps a sink and passes on a share of its records.           |
 
@@ -142,6 +143,70 @@ Takes the options of the HTTP sink, with two differences: `resource` (resource a
 without sending it. Its options are `propertyPrefix` (a prefix for the attributes that come from properties) and
 `attributes` (set on every record, after its properties).
 
+## Faro
+
+`getFaroSinks(options)` returns a log sink and a span sink that post [Grafana Faro](https://grafana.com/oss/faro/)'s
+payload format. Records and spans share one batch and go in one request, as with `getHttpSinks`, straight to a
+collector's Faro receiver: `faroreceiver` in the OpenTelemetry Collector (contrib) or `otelcol.receiver.faro` in
+Alloy. No backend route is needed. The setup is in [[Faro Receiver|Recipe Faro Receiver]].
+
+```ts
+import { createLogger, createTracedFetch } from "@sebesjoberg/logkit";
+import { getFaroSinks } from "@sebesjoberg/logkit/faro";
+
+export const sinks = getFaroSinks({
+  url: "https://faro.example.com/",
+  app: { name: "shop-web", version: "1.4.0", environment: "production" },
+  context: () => ({ "page.path": location.pathname }),
+});
+
+export const logger = createLogger({ category: "app", sinks: [sinks.logs] });
+export const tracedFetch = createTracedFetch({ logger, spans: sinks.spans });
+```
+
+Takes the options of the HTTP sink, with two differences: `app` (required), and `context` returns strings,
+numbers and booleans.
+
+| Option | Meaning                                                                                                    |
+| ------ | ---------------------------------------------------------------------------------------------------------- |
+| `app`  | `{ name, version?, environment?, namespace? }`, sent as `meta.app`. The receiver makes the resource of it. |
+
+What the receiver makes of a batch:
+
+| logkit              | Faro payload                                           | After the receiver                                             |
+| ------------------- | ------------------------------------------------------ | -------------------------------------------------------------- |
+| `app.name`          | `meta.app.name`                                        | Resource `service.name` of logs and spans.                     |
+| `app.version`       | `meta.app.version`                                     | Resource `service.version`.                                    |
+| `app.environment`   | `meta.app.environment`                                 | Resource `deployment.environment.name`.                        |
+| `app.namespace`     | `meta.app.namespace`                                   | Resource `service.namespace`.                                  |
+| The message         | `logs[].message`                                       | `message=` in the log body.                                    |
+| The level           | `logs[].level`, the same name                          | `level=` in the log body. The severity fields are not set.     |
+| The time            | `logs[].timestamp`, RFC 3339                           | `timestamp=` in the log body. The log's time field is not set. |
+| A property          | `logs[].context`, as text                              | `context_<name>=` in the log body.                             |
+| An `error` object   | `context` `error.name`, `error.message`, `error.stack` | `context_error.name=` and so on in the log body.               |
+| The category        | `context` `logkit.category`                            | `context_logkit.category=` in the log body.                    |
+| The template        | `context` `log.record.template`                        | `context_log.record.template=` in the log body.                |
+| `traceId`, `spanId` | `logs[].trace`                                         | The log's trace id and span id.                                |
+| `context`           | Every log's `context`, as text                         | `context_<name>=` in the log body.                             |
+| A span              | `traces`, OTLP JSON                                    | The span as it is, with the resource above.                    |
+| `context`           | Every span's attributes                                | Span attributes.                                               |
+| `dropped`           | One extra `warn` log, category `logkit`                | A log like the others.                                         |
+
+- The receiver turns each log into one [logfmt](https://brandur.org/logfmt) line: the body. Its only attribute
+  is `kind=log`. Strings go in as they are and other values as JSON text, because Faro's `context` holds strings.
+  To lift the level, the time and the context into fields, see [[Faro Receiver|Recipe Faro Receiver]].
+- An empty `logs` or `traces` is left out. Faro's `exceptions`, `events` and `measurements` are not used.
+- The beacon sent when a page is hidden is `application/json`. The receivers answer `415` to any other content
+  type, `text/plain` and `application/json; charset=utf-8` included.
+- `headers` is sent with every request, for a receiver behind a proxy that checks an API key. As with the other
+  sinks, a sink with `headers` sends no beacon and uses a keepalive `fetch`.
+- It returns `{ logs, spans, flush, dispose }` and has the lifecycle of `getHttpSinks`.
+- Nothing vouches for what the browser sends: anyone who can reach the receiver can post any `app.name` and any
+  log. The same holds for the OTLP sinks posting to a collector directly. Sending through your own backend avoids
+  it; see [[Server and Client Apps]].
+- Both receivers are young: `faroreceiver` is alpha and `otelcol.receiver.faro` is public preview. What they make
+  of a payload may change.
+
 ## Memory
 
 ```ts
@@ -208,4 +273,5 @@ export const logger = createLogger({
 `ConsoleSinkOptions`, `SampledOptions`, `HttpSinkOptions`, `CombinedSinks`, `MemorySink`, `MemorySinkOptions`, `BatchingSink`, `BatchOptions`, `TransportOptions` and
 `SerializeLimits` are exported from `@sebesjoberg/logkit`. `OtlpHttpSinkOptions`, `OtlpMappingOptions`,
 `OtlpAttributeValue` and the request types (`OtlpLogsRequest`, `OtlpScopeLogs`, `OtlpLogRecord`, `OtlpKeyValue`,
-`OtlpAnyValue`) are exported from `@sebesjoberg/logkit/otlp`.
+`OtlpAnyValue`) are exported from `@sebesjoberg/logkit/otlp`. `FaroSinksOptions`, `FaroApp`, `FaroLog` and
+`FaroPayload` are exported from `@sebesjoberg/logkit/faro`.

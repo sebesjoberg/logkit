@@ -153,6 +153,19 @@ export function resolveContext(context: (() => Record<string, unknown>) | undefi
     }
 }
 
+/** Evaluates a context callback and keeps the values an attribute can carry as they are: strings, numbers, booleans. */
+export function contextAttributes(
+    context: (() => Record<string, string | number | boolean>) | undefined,
+): Record<string, string | number | boolean> {
+    const attributes: Record<string, string | number | boolean> = {};
+    for (const [key, value] of Object.entries(resolveContext(context))) {
+        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+            attributes[key] = value;
+        }
+    }
+    return attributes;
+}
+
 /** Maps a record to the wire shape, lifting `traceId` and `spanId` out of the properties. */
 export function toWireRecord(record: LogRecord, limits?: SerializeLimits): WireRecord {
     const resolved = resolveLimits(limits);
@@ -171,6 +184,18 @@ export function toWireRecord(record: LogRecord, limits?: SerializeLimits): WireR
     if (isSpanId(spanId)) wire.spanId = spanId;
     else if (spanId !== undefined) properties.spanId = serializeValue(spanId, resolved, new Set(), 1);
     return wire;
+}
+
+/** A warn record that reports how many items a network sink discarded since its previous request. */
+export function droppedNotice(dropped: number, what: string): WireRecord {
+    return {
+        timestamp: Date.now(),
+        level: "warn",
+        category: ["logkit"],
+        template: `Dropped {count} ${what}`,
+        message: `Dropped ${dropped} ${what}`,
+        properties: { count: dropped },
+    };
 }
 
 /** Copies a span, keeping only the attributes JSON can carry as they are: strings, booleans and finite numbers. */

@@ -6,8 +6,18 @@ import {
     getHttpSpanSink,
     withSpan,
 } from "@sebesjoberg/logkit";
-import type { BatchingSink, SpanRecord, SpanSink } from "@sebesjoberg/logkit";
+import type { BatchingSink, CombinedSinks, SpanRecord, SpanSink } from "@sebesjoberg/logkit";
+import { getFaroSinks } from "@sebesjoberg/logkit/faro";
+import type { FaroSinksOptions } from "@sebesjoberg/logkit/faro";
 import { getOtlpHttpSink, getOtlpHttpSpanSink } from "@sebesjoberg/logkit/otlp";
+
+const faroOptions: FaroSinksOptions = {
+    url: "https://faro.example/collect",
+    app: { name: "app", version: "1.2.3", environment: "production" },
+    headers: () => ({ "x-api-key": "key" }),
+    context: () => ({ page: location.pathname }),
+};
+export const faro: CombinedSinks = getFaroSinks(faroOptions);
 
 export const logger = createLogger({
     category: "app",
