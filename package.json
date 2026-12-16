@@ -1,0 +1,30 @@
+{
+    "name": "web-logkit-workspace",
+    "private": true,
+    "workspaces": [
+        "packages/*",
+        "playground"
+    ],
+    "type": "module",
+    "scripts": {
+        "dev": "npm run build && node scripts/dev.mjs",
+        "build": "npm run build --workspace web-logkit",
+        "test": "npm run test --workspace web-logkit",
+        "test:e2e": "npm run build && playwright test",
+        "lint": "oxlint && oxfmt --check",
+        "lint:fix": "oxlint --fix && oxfmt",
+        "typecheck": "npm run build && tsc -p packages/web-logkit/tsconfig.json && tsc -p packages/web-logkit/tsconfig.server.json && tsc -p playground/tsconfig.json && tsc -p e2e/tsconfig.json",
+        "format": "oxfmt"
+    },
+    "devDependencies": {
+        "@playwright/test": "^1.66.0",
+        "@types/node": "^24.19.5",
+        "oxfmt": "^0.83.0",
+        "oxlint": "^1.98.0",
+        "typescript": "^7.0.2",
+        "vite": "^8.4.4"
+    },
+    "engines": {
+        "node": ">=24"
+    }
+}

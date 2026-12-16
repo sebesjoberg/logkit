@@ -1,0 +1,48 @@
+{
+    "name": "web-logkit",
+    "version": "0.1.0",
+    "description": "Browser logging kit for LogTape: batching HTTP sink, global error capture, W3C trace context on fetch, OTLP/HTTP JSON logs and relay helpers.",
+    "keywords": [
+        "browser",
+        "logging",
+        "logtape",
+        "opentelemetry",
+        "otlp",
+        "traceparent"
+    ],
+    "license": "UNLICENSED",
+    "files": [
+        "dist"
+    ],
+    "type": "module",
+    "sideEffects": false,
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        },
+        "./otlp": {
+            "types": "./dist/otlp.d.ts",
+            "import": "./dist/otlp.js"
+        },
+        "./server": {
+            "types": "./dist/server.d.ts",
+            "import": "./dist/server.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "scripts": {
+        "build": "node ../../scripts/clean.mjs dist && tsc -p tsconfig.build.json",
+        "test": "vitest run",
+        "prepack": "npm run build && node ../../scripts/copy.mjs ../../README.md README.md"
+    },
+    "devDependencies": {
+        "@logtape/logtape": "^2.4.3",
+        "happy-dom": "^21.0.4",
+        "vitest": "^5.1.2"
+    },
+    "peerDependencies": {
+        "@logtape/logtape": "^2.0.0"
+    }
+}
