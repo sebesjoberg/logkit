@@ -42,7 +42,14 @@
             "rules": {
                 "logkit/constant-template": "error",
                 "logkit/placeholders-have-properties": "error",
-                "logkit/placeholder-casing": ["error", "camelCase"]
+                "logkit/placeholder-casing": ["error", "camelCase"],
+                "logkit/no-console": "error"
+            }
+        },
+        {
+            "files": ["src/console-sink.ts"],
+            "rules": {
+                "logkit/no-console": "off"
             }
         }
     ],

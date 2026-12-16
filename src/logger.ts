@@ -1,3 +1,4 @@
+import { reportSinkErrorToConsole } from "./console-sink.js";
 import { createRedactor } from "./redact.js";
 import type { Redact } from "./redact.js";
 import { renderTemplate } from "./render.js";
@@ -164,15 +165,6 @@ function levelFor(category: readonly string[], levels: Record<string, LogLevel> 
     return best === undefined ? undefined : levels[best];
 }
 
-function reportToConsole(error: unknown, record: LogRecord): void {
-    // Looked up on globalThis at call time: a runtime without a console must not turn a sink failure into a throw.
-    globalThis.console?.error(
-        `logkit: a sink threw on a record of category "${record.category.join(".")}". ` +
-            "Later failures of this sink are not reported; pass onSinkError to handle them.",
-        error,
-    );
-}
-
 // Older browsers have no Symbol.asyncDispose, so it is looked up instead of assumed.
 function addAsyncDispose<T extends object>(
     target: T,
@@ -248,7 +240,7 @@ export function createLogger(options: LoggerOptions): RootLogger {
                 options.onSinkError(error, record);
             } else if (!target.failureReported) {
                 target.failureReported = true;
-                reportToConsole(error, record);
+                reportSinkErrorToConsole(error, record);
             }
         } catch {
             // Reporting a failure must not become a failure of the caller.
