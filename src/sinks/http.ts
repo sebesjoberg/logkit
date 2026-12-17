@@ -1,11 +1,57 @@
 import type { BatchOptions } from "./batching/batcher.js";
-import type { HttpSinkOptions } from "../http-sink.js";
 import { resolveContext, toWireRecord, toWireSpan } from "../core/serialize.js";
+import type { SerializeLimits } from "../core/serialize.js";
 import { createBatchingSink } from "./batching/sink.js";
 import type { BatchingSink } from "./batching/sink.js";
 import { createFetchTransport, withFetchableUrl } from "./batching/transport.js";
 import type { TransportOptions } from "./batching/transport.js";
-import type { LogRecord, SpanRecord, WireRecord } from "../core/types.js";
+import type { LogRecord, SpanRecord, WireBatch, WireRecord, WireSpanBatch } from "../core/types.js";
+
+export interface HttpSinkOptions extends BatchOptions, TransportOptions {
+    /** Limits applied when record properties are converted to JSON. */
+    limits?: SerializeLimits;
+    /** Page-level fields sent once per batch (release, page URL). Evaluated when the batch is built. */
+    context?: () => Record<string, unknown>;
+}
+
+/**
+ * A sink that posts batches of records as JSON (`WireBatch`) to your own backend.
+ * Batches are flushed by size, by interval and when the page is hidden.
+ */
+export function getHttpSink(options: HttpSinkOptions): BatchingSink {
+    const sink = createBatchingSink<WireRecord>({
+        ...options,
+        ...createFetchTransport({ ...options, beaconAsJson: false }),
+        map: (record) => toWireRecord(record, options.limits),
+        serialize: (records, dropped) => {
+            const batch: WireBatch = { context: resolveContext(options.context), dropped, records: [...records] };
+            return JSON.stringify(batch);
+        },
+    });
+    return withFetchableUrl(sink, options);
+}
+
+export interface HttpSpanSinkOptions extends BatchOptions, TransportOptions {
+    /** Page-level fields sent once per batch (release, page URL). Evaluated when the batch is built. */
+    context?: () => Record<string, unknown>;
+}
+
+/**
+ * A span sink that posts batches of spans as JSON (`WireSpanBatch`) to your own backend.
+ * Batches are flushed by size, by interval and when the page is hidden.
+ */
+export function getHttpSpanSink(options: HttpSpanSinkOptions): BatchingSink<SpanRecord> {
+    const sink = createBatchingSink<SpanRecord, SpanRecord>({
+        ...options,
+        ...createFetchTransport({ ...options, beaconAsJson: false }),
+        map: toWireSpan,
+        serialize: (spans, dropped) => {
+            const batch: WireSpanBatch = { context: resolveContext(options.context), dropped, spans: [...spans] };
+            return JSON.stringify(batch);
+        },
+    });
+    return withFetchableUrl(sink, options);
+}
 
 /** A log sink and a span sink that share one batch: one queue, one timer and one request for both kinds. */
 export interface CombinedSinks {
