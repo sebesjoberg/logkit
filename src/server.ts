@@ -24,25 +24,19 @@ export type {
     WireRecord,
     WireSpanBatch,
 } from "./core/types.js";
-export {
-    batchToOtlpLogs,
-    batchToOtlpTraces,
-    createRelayHandler,
-    parseLogBatch,
-    parseSpanBatch,
-} from "./server/parse-logs.js";
+export { parseLogBatch } from "./server/parse-logs.js";
+export type { ParseLimits, ParseResult } from "./server/parse-logs.js";
+export type { ParseError, ParseErrorCode } from "./server/parse-shared.js";
+export { parseSpanBatch } from "./server/parse-spans.js";
+export type { SpanParseLimits, SpanParseResult } from "./server/parse-spans.js";
+export { batchToOtlpLogs, batchToOtlpTraces } from "./server/to-otlp.js";
+export type { RelayOtlpOptions } from "./server/to-otlp.js";
+export { createRelayHandler } from "./server/relay-handler.js";
 export type {
-    ParseError,
-    ParseErrorCode,
-    ParseLimits,
-    ParseResult,
     RelayBatchInfo,
     RelayCallbackOptions,
     RelayCommonOptions,
     RelayForwardOptions,
     RelayHandlerOptions,
-    RelayOtlpOptions,
-    SpanParseLimits,
-    SpanParseResult,
-} from "./server/parse-logs.js";
+} from "./server/relay-handler.js";
 export type { RelayHandler, RelayIdentity } from "./server/relay.js";
