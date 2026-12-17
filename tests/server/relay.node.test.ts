@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { getHttpSinks } from "../src/index.js";
-import { createRelayHandler } from "../src/server.js";
-import type { RelayHandlerOptions } from "../src/server.js";
-import { fetchReturning, logRecord, sentBodies, spanRecord, streamedPost } from "./helpers.js";
+import { getHttpSinks } from "../../src/index.js";
+import { createRelayHandler } from "../../src/server.js";
+import type { RelayHandlerOptions } from "../../src/server.js";
+import { fetchReturning, logRecord, sentBodies, spanRecord, streamedPost } from "../helpers.js";
 
 const record = {
     timestamp: 1_700_000_000_000,

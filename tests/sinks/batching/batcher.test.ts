@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createBatcher } from "../src/sinks/batching/batcher.js";
-import type { BatcherConfig, SendOutcome } from "../src/sinks/batching/batcher.js";
+import { createBatcher } from "../../../src/sinks/batching/batcher.js";
+import type { BatcherConfig, SendOutcome } from "../../../src/sinks/batching/batcher.js";
 
 interface Sent {
     items: string[];

@@ -1,10 +1,10 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { connect } from "node:net";
-import { createLogContext, toNodeHandler, traceProperties } from "../src/node.js";
-import { createRelayHandler } from "../src/server.js";
+import { createLogContext, toNodeHandler, traceProperties } from "../../src/node.js";
+import { createRelayHandler } from "../../src/server.js";
 import { describe, expect, it, vi } from "vitest";
-import { captureLogger, streamedPost } from "./helpers.js";
+import { captureLogger, streamedPost } from "../helpers.js";
 
 const traceId = "0af7651916cd43dd8448eb211c80319c";
 const spanId = "b7ad6b7169203331";

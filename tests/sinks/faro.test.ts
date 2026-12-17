@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getFaroSinks } from "../src/faro.js";
-import type { FaroSinksOptions } from "../src/faro.js";
-import { createLogger } from "../src/index.js";
-import type { CombinedSinks, LogLevel } from "../src/index.js";
-import { fetchReturning, logRecord, sentBodies, spanRecord } from "./helpers.js";
+import { getFaroSinks } from "../../src/faro.js";
+import type { FaroSinksOptions } from "../../src/faro.js";
+import { createLogger } from "../../src/index.js";
+import type { CombinedSinks, LogLevel } from "../../src/index.js";
+import { fetchReturning, logRecord, sentBodies, spanRecord } from "../helpers.js";
 
 const created: CombinedSinks[] = [];
 const url = "https://collector.example/collect";

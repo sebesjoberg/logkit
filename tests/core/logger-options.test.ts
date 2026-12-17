@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { createLogger, getMemorySink } from "../src/index.js";
-import type { LogRecord } from "../src/index.js";
-import { captureLogger } from "./helpers.js";
+import { createLogger, getMemorySink } from "../../src/index.js";
+import type { LogRecord } from "../../src/index.js";
+import { captureLogger } from "../helpers.js";
 
 function messages(records: readonly LogRecord[]): string[] {
     return records.map((record) => record.message);

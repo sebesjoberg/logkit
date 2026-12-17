@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLogger, getHttpSinks } from "../src/index.js";
-import type { CombinedSinks } from "../src/index.js";
-import { fetchReturning, logRecord, sentBodies, spanRecord } from "./helpers.js";
+import { createLogger, getHttpSinks } from "../../src/index.js";
+import type { CombinedSinks } from "../../src/index.js";
+import { fetchReturning, logRecord, sentBodies, spanRecord } from "../helpers.js";
 
 const created: CombinedSinks[] = [];
 

@@ -7,10 +7,10 @@ import { ESLint, RuleTester } from "eslint";
 import type { Linter, Rule, Scope } from "eslint";
 import type { SimpleCallExpression } from "estree";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { configs, meta, plugin, rules } from "../src/lint.js";
-import type { CallExpression, Scope as LocalScope } from "../src/lint/types.js";
-import { renderTemplate } from "../src/core/render.js";
-import { parsePlaceholders } from "../src/core/template.js";
+import { configs, meta, plugin, rules } from "../../src/lint.js";
+import type { CallExpression, Scope as LocalScope } from "../../src/lint/types.js";
+import { renderTemplate } from "../../src/core/render.js";
+import { parsePlaceholders } from "../../src/core/template.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -318,13 +318,13 @@ describe("placeholder grammar", () => {
 });
 
 describe("lint plugin", () => {
-    const fixture = fileURLToPath(new URL("fixtures/logging.js", import.meta.url));
+    const fixture = fileURLToPath(new URL("../fixtures/logging.js", import.meta.url));
     const expectedRules = ["constant-template", "placeholders-have-properties", "placeholder-casing", "no-console"];
-    const oxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
-    const oxlintConfig = fileURLToPath(new URL("fixtures/oxlintrc.json", import.meta.url));
+    const oxlint = fileURLToPath(new URL("../../node_modules/oxlint/bin/oxlint", import.meta.url));
+    const oxlintConfig = fileURLToPath(new URL("../fixtures/oxlintrc.json", import.meta.url));
 
     it("carries the package version", () => {
-        const manifest: unknown = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+        const manifest: unknown = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
 
         expect(manifest).toMatchObject({ version: meta.version });
     });

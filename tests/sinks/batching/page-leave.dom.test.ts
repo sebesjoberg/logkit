@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createBatchingSink, createLogger, getHttpSink, getHttpSinks, toJsonSafe } from "../src/index.js";
-import type { BatchingSink, CombinedSinks, SendOutcome } from "../src/index.js";
-import { fetchReturning, logRecord, spanRecord } from "./helpers.js";
+import { createBatchingSink, createLogger, getHttpSink, getHttpSinks, toJsonSafe } from "../../../src/index.js";
+import type { BatchingSink, CombinedSinks, SendOutcome } from "../../../src/index.js";
+import { fetchReturning, logRecord, spanRecord } from "../../helpers.js";
 
 const sinks: BatchingSink[] = [];
 const pairs: CombinedSinks[] = [];

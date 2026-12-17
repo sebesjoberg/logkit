@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createBatchingSink, createLogger, getMemorySink } from "../src/index.js";
-import type { BatchingSink, SendOutcome } from "../src/index.js";
-import { logRecord } from "./helpers.js";
+import { createBatchingSink, createLogger, getMemorySink } from "../../../src/index.js";
+import type { BatchingSink, SendOutcome } from "../../../src/index.js";
+import { logRecord } from "../../helpers.js";
 
 describe("memory sink", () => {
     it("keeps the latest records up to its limit and forgets them when cleared", () => {

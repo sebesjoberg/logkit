@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createTraceparent, parseTraceparent } from "../src/index.js";
-import { createTracedFetch } from "../src/tracing/trace.js";
-import type { LogRecord, RootLogger } from "../src/index.js";
-import { captureLogger, fetchReturning } from "./helpers.js";
-import type { FetchMock } from "./helpers.js";
+import { createTraceparent, parseTraceparent } from "../../src/index.js";
+import { createTracedFetch } from "../../src/tracing/trace.js";
+import type { LogRecord, RootLogger } from "../../src/index.js";
+import { captureLogger, fetchReturning } from "../helpers.js";
+import type { FetchMock } from "../helpers.js";
 
 function sentTraceparent(fetch: FetchMock): string | null {
     return new Headers(fetch.mock.calls[0]?.[1]?.headers).get("traceparent");

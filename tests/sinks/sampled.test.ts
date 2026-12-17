@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { createLogger, getMemorySink, logLevels, sampled } from "../src/index.js";
-import type { LogLevel } from "../src/index.js";
-import { logRecord } from "./helpers.js";
+import { createLogger, getMemorySink, logLevels, sampled } from "../../src/index.js";
+import type { LogLevel } from "../../src/index.js";
+import { logRecord } from "../helpers.js";
 
 function randomFrom(...values: number[]): () => number {
     return () => values.shift() ?? 0;

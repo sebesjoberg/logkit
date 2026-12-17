@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getConsoleSink } from "../src/sinks/console.js";
-import { logRecord } from "./helpers.js";
+import { getConsoleSink } from "../../src/sinks/console.js";
+import { logRecord } from "../helpers.js";
 
 function setTerminal(stream: "stdout" | "stderr", isTerminal: boolean): void {
     Object.defineProperty(process[stream], "isTTY", { value: isTerminal, configurable: true });

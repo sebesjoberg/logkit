@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { getHttpSink } from "../src/index.js";
-import type { BatchingSink } from "../src/index.js";
-import { fetchReturning, logRecord, sentBodies } from "./helpers.js";
+import { getHttpSink } from "../../src/index.js";
+import type { BatchingSink } from "../../src/index.js";
+import { fetchReturning, logRecord, sentBodies } from "../helpers.js";
 
 const sinks: BatchingSink[] = [];
 

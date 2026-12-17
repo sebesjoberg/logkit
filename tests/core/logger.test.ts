@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MockInstance } from "vitest";
-import { createLogger, getConsoleSink, getHttpSink, getMemorySink } from "../src/index.js";
-import type { LogRecord, LoggerOptions, RootLogger } from "../src/index.js";
-import { captureLogger, fetchReturning, sentBodies } from "./helpers.js";
-import type { FetchMock } from "./helpers.js";
+import { createLogger, getConsoleSink, getHttpSink, getMemorySink } from "../../src/index.js";
+import type { LogRecord, LoggerOptions, RootLogger } from "../../src/index.js";
+import { captureLogger, fetchReturning, sentBodies } from "../helpers.js";
+import type { FetchMock } from "../helpers.js";
 
 const loggers: RootLogger[] = [];
 

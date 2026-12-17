@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTelemetry, getHttpSinks, getMemorySink, getMemorySpanSink, parseTraceparent } from "../src/index.js";
-import type { BatchingSink, SpanRecord, TelemetryOptions } from "../src/index.js";
-import { fetchReturning, sentBodies } from "./helpers.js";
-import type { FetchMock } from "./helpers.js";
+import { createTelemetry, getHttpSinks, getMemorySink, getMemorySpanSink, parseTraceparent } from "../../src/index.js";
+import type { BatchingSink, SpanRecord, TelemetryOptions } from "../../src/index.js";
+import { fetchReturning, sentBodies } from "../helpers.js";
+import type { FetchMock } from "../helpers.js";
 
 const absolute = (): boolean => true;
 

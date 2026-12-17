@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getFaroSinks } from "../src/faro.js";
-import type { CombinedSinks } from "../src/index.js";
-import { fetchReturning, logRecord, spanRecord } from "./helpers.js";
+import { getFaroSinks } from "../../src/faro.js";
+import type { CombinedSinks } from "../../src/index.js";
+import { fetchReturning, logRecord, spanRecord } from "../helpers.js";
 
 const created: CombinedSinks[] = [];
 

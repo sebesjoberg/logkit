@@ -1,7 +1,7 @@
-import { toWireRecord } from "../src/index.js";
+import { toWireRecord } from "../../src/index.js";
 import { describe, expect, it } from "vitest";
-import { batchToOtlpLogs, batchToOtlpTraces, parseLogBatch, parseSpanBatch } from "../src/server.js";
-import type { ParseLimits, SpanParseLimits, WireBatch, WireSpanBatch } from "../src/server.js";
+import { batchToOtlpLogs, batchToOtlpTraces, parseLogBatch, parseSpanBatch } from "../../src/server.js";
+import type { ParseLimits, SpanParseLimits, WireBatch, WireSpanBatch } from "../../src/server.js";
 
 function validRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     return {

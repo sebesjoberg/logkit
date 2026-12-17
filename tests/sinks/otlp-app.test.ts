@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getAppSinks } from "../src/otlp.js";
-import { fetchReturning, logRecord, sentBodies, spanRecord } from "./helpers.js";
+import { getAppSinks } from "../../src/otlp.js";
+import { fetchReturning, logRecord, sentBodies, spanRecord } from "../helpers.js";
 
 const onServer = typeof document === "undefined";
 
