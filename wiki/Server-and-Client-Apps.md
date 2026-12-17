@@ -13,12 +13,16 @@ for. See [Direct to the collector](#direct-to-the-collector) for what it costs.
 **Relayed.** The browser posts to a route of your own application, which stamps who the user is and forwards to
 the collector. The collector stays private and the identity can be trusted. This is two small files, shown next.
 
+Either way the logs are pushed as OTLP. If your containers' stdout is collected by Alloy or Promtail instead, the
+relayed setup writes the logs there as JSON lines and pushes only the spans: see
+[Logs to stdout](#logs-to-stdout-instead) below, and [[Push or Scrape]] for how to choose.
+
 ## Relayed: two files
 
 `lib/log.ts`, imported by server and client code alike:
 
 ```ts
-import { createTelemetry, getConsoleSink } from "@sebesjoberg/logkit";
+import { createTelemetry } from "@sebesjoberg/logkit";
 import { getAppSinks } from "@sebesjoberg/logkit/otlp";
 
 export const sinks = getAppSinks({
@@ -28,7 +32,7 @@ export const sinks = getAppSinks({
 
 export const telemetry = createTelemetry({
   category: "app",
-  sinks: [getConsoleSink(), sinks.logs],
+  sinks: [sinks.console, sinks.logs],
   spans: sinks.spans,
 });
 export const { logger, fetch: tracedFetch } = telemetry;
@@ -83,12 +87,12 @@ The same `logger` works in a server component, a route handler and a server acti
 
 ### What each side does
 
-`getAppSinks` looks at where it runs.
+`getAppSinks` looks at where it runs, so `log.ts` never checks for a browser itself.
 
-| Where     | Logs and spans go                                 | Service name                |
-| --------- | ------------------------------------------------- | --------------------------- |
-| A browser | to `/api/logkit`, and from there to the collector | the relay's: `shop-browser` |
-| A server  | straight to the collector, as OTLP                | `serviceName`: `shop-web`   |
+| Where     | Logs and spans go                                 | `sinks.console`                                 | Service name                |
+| --------- | ------------------------------------------------- | ----------------------------------------------- | --------------------------- |
+| A browser | to `/api/logkit`, and from there to the collector | the console, properties expandable in dev tools | the relay's: `shop-browser` |
+| A server  | straight to the collector, as OTLP                | the console's readable layout, to stdout        | `serviceName`: `shop-web`   |
 
 When `otlpEndpoint` returns `undefined`, the server sends nothing, which suits development without a collector.
 
@@ -99,19 +103,64 @@ When `otlpEndpoint` returns `undefined`, the server sends nothing, which suits d
 - The two service names differ on purpose, so a trace shows the browser and the server as two services.
 - Only a page counts as a browser. In a web worker `getAppSinks` takes the server's way, so build the sinks
   yourself there.
-- The browser bundle carries both paths. The whole `otlp` entry is about 4 kB gzipped.
+- The browser bundle carries both paths. The whole `otlp` entry is about 5 kB gzipped.
 
 | `getAppSinks` option | Default         | Meaning                                                               |
 | -------------------- | --------------- | --------------------------------------------------------------------- |
 | `serviceName`        | required        | `service.name` of what the server sends.                              |
+| `logs`               | `"otlp"`        | Where the server's records go: `"otlp"` or `"stdout"`, as JSON lines. |
 | `otlpEndpoint`       | required        | `() => string \| undefined`: the collector's base URL, on the server. |
 | `otlpHeaders`        | none            | `() => Record<string, string>`: the collector's credentials.          |
 | `relayUrl`           | `"/api/logkit"` | Where the browser posts.                                              |
 
-It returns `{ logs, spans, flush, dispose }`. In a browser these are the sinks of `getHttpSinks`: records and
+It returns `{ console, logs, spans, flush, dispose }`; `console` is described in the table above. In a browser these are the sinks of `getHttpSinks`: records and
 spans share one batch, so the page sends one request, and one beacon when it is hidden, for both. On a server
 they are two OTLP sinks, because a collector takes logs and traces at two URLs. `flush()` and `dispose()` act on
 both sinks. The relay handler and its options are described in [[Backend Endpoint]].
+
+### Logs to stdout instead
+
+In a container whose stdout Alloy or Promtail collects, let the server write the logs there and push only the
+spans. `lib/log.ts` gets `logs: "stdout"`:
+
+```ts
+export const sinks = getAppSinks({
+  serviceName: "shop-web",
+  logs: "stdout",
+  otlpEndpoint: () => process.env.OTLP_ENDPOINT, // spans only
+});
+```
+
+and the relay gets a `logs` sink, so the browser's records go to the same stdout:
+
+```ts
+import { getConsoleSink, jsonLines } from "@sebesjoberg/logkit";
+
+export const POST = createRelayHandler({
+  logs: getConsoleSink({ formatter: jsonLines() }),
+  otlpEndpoint: process.env.OTLP_ENDPOINT ?? "http://localhost:4318", // the browser's spans
+  resource: { "service.name": "shop-browser" },
+  identify: async (request) => {
+    const session = await readSession(request);
+    return session && { "user.id": session.userId, tenant: session.tenant };
+  },
+  onError: (error) => logger.error("Could not forward browser telemetry", error),
+  waitUntil: after,
+});
+```
+
+The rest stays as it is, `sinks: [sinks.console, sinks.logs]` included.
+
+| Where                      | `sinks.logs`           | `sinks.console`              |
+| -------------------------- | ---------------------- | ---------------------------- |
+| A browser                  | the relay, then stdout | the console, as before       |
+| A server, `logs: "otlp"`   | OTLP                   | the readable layout, stdout  |
+| A server, `logs: "stdout"` | JSON lines to stdout   | nothing: `logs` writes there |
+
+On the server every record is then one JSON line, on a developer's machine as in production, and the relay sets
+`user.id`, `tenant` and `service.name` on the browser's records after their own properties, so the browser
+cannot replace them. [[Push or Scrape]] has the Alloy config, the duplicate to avoid and how to read the lines
+during development.
 
 ### One trace from the browser to the server
 

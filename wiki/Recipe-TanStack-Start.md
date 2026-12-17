@@ -12,7 +12,7 @@ npm install @sebesjoberg/logkit
 `src/lib/log.ts`:
 
 ```ts
-import { createTelemetry, getConsoleSink } from "@sebesjoberg/logkit";
+import { createTelemetry } from "@sebesjoberg/logkit";
 import { getAppSinks } from "@sebesjoberg/logkit/otlp";
 
 export const sinks = getAppSinks({
@@ -22,7 +22,7 @@ export const sinks = getAppSinks({
 
 export const telemetry = createTelemetry({
   category: "app",
-  sinks: [getConsoleSink(), sinks.logs],
+  sinks: [sinks.console, sinks.logs],
   spans: sinks.spans,
 });
 export const { logger, fetch: tracedFetch } = telemetry;
@@ -76,6 +76,39 @@ export const Route = createFileRoute("/api/orders")({
   },
 });
 ```
+
+## Logs to stdout
+
+When Alloy or Promtail collects the container's stdout, the server writes the logs there as JSON lines and pushes
+only the spans. In `src/lib/log.ts`, add `logs: "stdout"`:
+
+```ts
+export const sinks = getAppSinks({
+  serviceName: "shop-web",
+  logs: "stdout",
+  otlpEndpoint: () => process.env.OTLP_ENDPOINT, // spans only
+});
+```
+
+In `src/routes/api/logkit.ts`, give the relay a `logs` sink, so the browser's records go to the same stdout:
+
+```ts
+import { getConsoleSink, jsonLines } from "@sebesjoberg/logkit";
+
+const relay = createRelayHandler({
+  logs: getConsoleSink({ formatter: jsonLines() }),
+  otlpEndpoint: process.env.OTLP_ENDPOINT ?? "http://localhost:4318", // the browser's spans
+  resource: { "service.name": "shop-browser" },
+  identify: async (request) => {
+    const session = await readSession(request);
+    return session && { "user.id": session.userId, tenant: session.tenant };
+  },
+  onError: (error) => logger.error("Could not forward browser telemetry", error),
+});
+```
+
+`sinks: [sinks.console, sinks.logs]` stays as it is: on the server `sinks.console` then writes nothing, so every
+line is JSON. [[Push or Scrape]] has the Alloy config and the duplicate to avoid.
 
 The status codes are those of the [[Next.js|Recipe Next.js]] recipe, except that a request that is not `POST`
 is answered by the router and not by the relay. The 413 arrived after 80 KB of an upload that did not stop.
