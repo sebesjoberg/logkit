@@ -52,7 +52,7 @@ src/
   core/        logger, types, template, render, redact, serialize, version
   sinks/       console, memory, http (records, spans, both), sampled, otlp, faro
     batching/  the batching sink, the batcher behind it and the fetch transport
-  tracing/     trace (spans, traceparent, traced fetch), telemetry
+  tracing/     traceparent, span, traced-fetch, telemetry
   otlp/        mapping: records and spans to the OTLP data model, shared by sinks/otlp and server/
   server/      parse-logs, parse-spans, parse-shared, to-otlp, relay, relay-handler
   node/        context (AsyncLocalStorage), trace-properties, handler (toNodeHandler)

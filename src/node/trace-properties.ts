@@ -1,4 +1,4 @@
-import { parseTraceparent } from "../tracing/trace.js";
+import { parseTraceparent } from "../tracing/traceparent.js";
 
 // A type alias, not an interface, so that it is assignable to the `Record<string, unknown>` that `run` takes.
 export type TraceProperties = {
