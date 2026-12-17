@@ -78,7 +78,8 @@ export interface OtlpMappingOptions {
     attributes?: Record<string, OtlpAttributeValue>;
 }
 
-const severities: Record<LogLevel, { number: number; text: string }> = {
+/** OTLP's severity of each level. `jsonLines()` writes the same pair, so a query reads both alike. */
+export const severities: Record<LogLevel, { number: number; text: string }> = {
     debug: { number: 5, text: "DEBUG" },
     info: { number: 9, text: "INFO" },
     warn: { number: 13, text: "WARN" },
