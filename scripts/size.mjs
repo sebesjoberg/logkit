@@ -32,6 +32,26 @@ for (const [subpath, target] of Object.entries(manifest.exports)) {
     rows.push({ subpath, size, budget, ok: size <= budget });
 }
 
+// An app that imports neither formatter must not bundle them.
+const withoutFormatters = await build({
+    stdin: { contents: 'export { createLogger, getConsoleSink } from "./dist/index.js";', resolveDir: process.cwd() },
+    bundle: true,
+    minify: true,
+    format: "esm",
+    platform: "neutral",
+    write: false,
+    logLevel: "silent",
+});
+const leftIn = ["severity_number", "getBuiltinModule"].filter((marker) =>
+    withoutFormatters.outputFiles[0].text.includes(marker),
+);
+if (leftIn.length > 0) {
+    console.error(`FAIL createLogger and getConsoleSink bundle formatter code (${leftIn.join(", ")}).`);
+    process.exitCode = 1;
+} else {
+    console.log("ok   createLogger and getConsoleSink bundle no formatter");
+}
+
 const kb = (bytes) => `${(bytes / 1000).toFixed(2)} kB`;
 for (const row of rows) {
     console.log(

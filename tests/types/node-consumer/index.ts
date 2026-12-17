@@ -1,5 +1,13 @@
-import { createLogger, createTelemetry, getConsoleSink, getHttpSink, getMemorySink } from "@sebesjoberg/logkit";
-import type { LogRecord, Logger, Sink, Span, Telemetry } from "@sebesjoberg/logkit";
+import {
+    createLogger,
+    createTelemetry,
+    getConsoleSink,
+    getHttpSink,
+    getMemorySink,
+    jsonLines,
+    pretty,
+} from "@sebesjoberg/logkit";
+import type { LogRecord, Logger, Sink, Span, Telemetry, TextFormatter } from "@sebesjoberg/logkit";
 import { createLogContext, traceProperties } from "@sebesjoberg/logkit/node";
 import type { LogContext } from "@sebesjoberg/logkit/node";
 import { getOtlpHttpSink, getOtlpHttpSinks } from "@sebesjoberg/logkit/otlp";
@@ -8,6 +16,7 @@ import type { OtlpTracesRequest } from "@sebesjoberg/logkit/server";
 
 const lines: string[] = [];
 const lineSink: Sink = (record: LogRecord) => lines.push(record.message);
+const plainLine: TextFormatter = (record) => `${record.level} ${record.message}`;
 
 export const requestContext: LogContext = createLogContext();
 
@@ -19,6 +28,11 @@ export const logger = createLogger({
     onSinkError: (error: unknown, record: LogRecord) => lines.push(`${record.message}: ${String(error)}`),
     sinks: [
         getConsoleSink(),
+        getConsoleSink({
+            formatter: jsonLines({ attributes: { "service.name": "service" }, limits: { maxDepth: 4 } }),
+        }),
+        getConsoleSink({ formatter: pretty({ timestamps: "utc", colors: "auto" }) }),
+        getConsoleSink({ formatter: plainLine }),
         getMemorySink(),
         lineSink,
         { sink: getHttpSink({ url: "https://logs.example/api/logs" }), minLevel: "warn" },
