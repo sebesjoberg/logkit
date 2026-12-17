@@ -79,12 +79,13 @@ session. An open endpoint says so with `identify: () => ({})`. Mounting `relay` 
 | -------------- | -------- | --------------------------------------------------------------------------------------- |
 | `identify`     | required | `(request) =>` the attributes the server vouches for. Return `{}` for an open endpoint. |
 | `otlpEndpoint` | none     | The collector's base URL. `/v1/logs` or `/v1/traces` is added.                          |
-| `resource`     | required | With `otlpEndpoint`: resource attributes, such as `service.name`.                       |
+| `resource`     | required | With `otlpEndpoint`: resource attributes, such as `service.name`. Set on `logs` too.    |
 | `headers`      | none     | `() =>` headers for the collector, such as its credentials. May be async.               |
 | `timeoutMs`    | 10000    | How long the collector gets to answer.                                                  |
 | `fetch`        | global   | Replaces `fetch` for the request to the collector.                                      |
 | `onLogs`       | none     | `(batch, info) =>` receives a validated log batch instead of the collector.             |
 | `onSpans`      | none     | `(batch, info) =>` receives a validated span batch instead of the collector.            |
+| `logs`         | none     | A sink that gets the browser's records instead of the collector; spans still go there.  |
 | `limits`       | defaults | `{ logs, spans }`: the limits of `parseLogBatch` and `parseSpanBatch`, below.           |
 | `maxBodyBytes` | 65536    | Largest body. The sinks stay under 60000.                                               |
 | `onError`      | none     | `(error, request) =>` called when a delivery fails or `identify` throws.                |
@@ -95,7 +96,8 @@ What it guarantees without configuration:
 - Identity comes from `identify` alone. Its attributes are set on every record and span, and a field of the same
   name in the batch does not replace them: record properties arrive as `client.<name>`, and a span attribute
   with a stamped name is left out.
-- The resource is yours. Nothing in a batch can set a resource attribute.
+- The resource is yours. Nothing in a batch can set a resource attribute. With `logs`, the identity and the
+  resource are set on each record after the browser's properties, so they win over a property of the same name.
 - The browser's text is never used as a template.
 
 **What is counted.** When the browser reports records it had to drop, or the relay leaves invalid ones out, the
@@ -151,6 +153,37 @@ export const relayToLogger = createRelayHandler({
 A span batch sent to this handler is answered 400, because it has no `onSpans` and no collector, and so is a
 body that holds spans next to its records: nothing of it is delivered. With `otlpEndpoint` and one callback, the
 callback takes its kind and the collector the other.
+
+**To stdout, where a scraper collects them.** In an application whose logs are collected from stdout, give
+`logs` a sink. The browser's records are written to it, and only the spans go to the collector:
+
+```ts
+import { getConsoleSink, jsonLines } from "@sebesjoberg/logkit";
+import { createRelayHandler } from "@sebesjoberg/logkit/server";
+
+export const relay = createRelayHandler({
+  logs: getConsoleSink({ formatter: jsonLines() }),
+  otlpEndpoint: "http://collector:4318", // the browser's spans
+  resource: { "service.name": "shop-browser" },
+  identify: async (request) => {
+    const session = await readSession(request);
+    return session && { "user.id": session.userId, tenant: session.tenant };
+  },
+});
+```
+
+Each record is written with the batch context and its own properties, and then the attributes from `identify`
+and the `resource`, set last. A browser that sends `service.name: "shop-web"` or `tenant: "other"` as a property
+gets the relay's values in the line; its own are not kept, under `client.` or otherwise, because a line is
+flat. The counts of dropped and rejected records and spans go to the sink as the same `logkit.relay` record. A
+body with only spans writes nothing, and one with only records posts nothing.
+
+Use `jsonLines()` here. The relay has already removed the control characters from the browser's text, but it
+keeps the line feed, because a stack trace runs over lines: `jsonLines()` escapes it, so a record stays on its own
+line, while the default layout and `pretty()` would let a message start a line that looks like another record.
+`logs` takes any `Sink`, so a file or a Seq sink of your own fits too. When `onLogs` is given as well, `onLogs`
+gets the records. Without `otlpEndpoint`, `resource` is optional and spans need `onSpans`. How to collect the
+lines, and why not to push the same records as OTLP as well, is on [[Push or Scrape]].
 
 **In Node's own `http`, Express and Fastify,** wrap the handler with `toNodeHandler` from
 `@sebesjoberg/logkit/node`. It passes the body on as an unread stream, so mount it before any body parser: behind
