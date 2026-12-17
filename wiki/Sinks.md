@@ -219,7 +219,8 @@ Takes the options of the HTTP sink, with two differences: `resource` (resource a
 - The beacon sent when a page is hidden is `application/json`.
 - From a browser the collector must allow the page's origin. Sending through your own backend avoids that; see
   [[Backend Endpoint]]. Both ways are compared in [[Server and Client Apps]], with `getAppSinks`, which sends
-  through your backend from the browser and straight to the collector from the server.
+  through your backend from the browser and straight to the collector from the server, or, with
+  `logs: "stdout"`, writes the server's records as JSON lines for a scraper; see [[Push or Scrape]].
 
 `toOtlpLogs(records, resource, options?)`, from the same entry point, maps wire records to the OTLP request body
 without sending it. Its options are `propertyPrefix` (a prefix for the attributes that come from properties) and

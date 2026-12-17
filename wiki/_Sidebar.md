@@ -8,6 +8,7 @@
 - [[Context and Redaction]]
 - [[Tracing]]
 - [[Server and Client Apps]]
+- [[Push or Scrape]]
 
 **Recipes**
 
