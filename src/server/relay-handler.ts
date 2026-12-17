@@ -1,6 +1,6 @@
 import { toOtlpLogs } from "../otlp/mapping.js";
 import type { OtlpAttributeValue } from "../otlp/mapping.js";
-import type { WireBatch, WireRecord, WireSpanBatch } from "../core/types.js";
+import type { JsonObject, LogRecord, Sink, WireBatch, WireRecord, WireSpanBatch } from "../core/types.js";
 import { parseLogBatch } from "./parse-logs.js";
 import type { ParseLimits } from "./parse-logs.js";
 import { fail, isObject, parseJson } from "./parse-shared.js";
@@ -54,6 +54,16 @@ export interface RelayCommonOptions {
     onLogs?: (batch: WireBatch, info: RelayBatchInfo) => void | Promise<void>;
     /** Receives a validated span batch instead of the collector. */
     onSpans?: (batch: WireSpanBatch, info: RelayBatchInfo) => void | Promise<void>;
+    /**
+     * Writes the browser's records to this sink instead of forwarding them, for an application whose logs are
+     * collected from stdout: `getConsoleSink({ formatter: jsonLines() })`. Spans are still forwarded. Each record
+     * carries the batch context and its own properties, and then the attributes `identify` returned and the
+     * `resource`, set last, so that nothing the browser sent can replace them. The counts of what the browser
+     * dropped and the relay rejected are written to it as a `warn` record in the category `logkit.relay`.
+     * `onLogs` takes precedence when both are given. The browser's text reaches the sink as it was sent: use a
+     * formatter that keeps a record to one line, as `jsonLines()` does, and not the default layout or `pretty()`.
+     */
+    logs?: Sink;
 }
 
 /** Forwards to a collector what no callback takes. */
@@ -73,12 +83,42 @@ export interface RelayForwardOptions extends RelayCommonOptions {
     timeoutMs?: number;
 }
 
-/** No collector: a batch of a kind that has no callback is answered 400. */
+/** No collector: a batch of a kind that has neither a callback nor, for records, `logs` is answered 400. */
 export interface RelayCallbackOptions extends RelayCommonOptions {
     otlpEndpoint?: undefined;
+    /** Attributes the server vouches for, such as `service.name`, set on every record written to `logs`. */
+    resource?: Record<string, OtlpAttributeValue>;
 }
 
 export type RelayHandlerOptions = RelayForwardOptions | RelayCallbackOptions;
+
+/**
+ * A browser record as the `logs` sink gets it. What the server vouches for is set last, so that a property or a
+ * context field of the same name from the browser does not replace it.
+ */
+function stamped(
+    record: WireRecord,
+    context: JsonObject,
+    attributes: Record<string, OtlpAttributeValue>,
+    resource: Record<string, OtlpAttributeValue>,
+): LogRecord {
+    const { traceId, spanId, ...rest } = record;
+    const trace = { ...(traceId === undefined ? {} : { traceId }), ...(spanId === undefined ? {} : { spanId }) };
+    return { ...rest, properties: { ...context, ...record.properties, ...trace, ...attributes, ...resource } };
+}
+
+/** Writes every record, so that one the sink throws on does not take the rest with it, and then throws the first failure. */
+function write(sink: Sink, records: readonly LogRecord[]): void {
+    const failures: unknown[] = [];
+    for (const record of records) {
+        try {
+            sink(record);
+        } catch (error) {
+            failures.push(error);
+        }
+    }
+    if (failures.length > 0) throw failures[0];
+}
 
 /**
  * Builds the endpoint that receives what `getHttpSink` and `getHttpSpanSink` post, as a web-standard
@@ -89,10 +129,12 @@ export type RelayHandlerOptions = RelayForwardOptions | RelayCallbackOptions;
  * 413 to a body over `maxBodyBytes` while it is still arriving, 400 to a body that `parseLogBatch` or
  * `parseSpanBatch` rejects, and 204 to a valid batch. The batch is then delivered without the page waiting for
  * it: mapped with `batchToOtlpLogs` or `batchToOtlpTraces`, with the attributes `identify` returned, and posted
- * to the collector, or handed to `onLogs` or `onSpans`.
+ * to the collector, handed to `onLogs` or `onSpans`, or, for records, written to the `logs` sink.
  */
 export function createRelayHandler(options: RelayHandlerOptions): RelayHandler {
     const forward = options.otlpEndpoint === undefined ? undefined : options;
+    const { logs } = options;
+    const resource = options.resource ?? {};
 
     return createRelay(options, (body, attributes, request) => {
         const json = parseJson(body);
@@ -103,8 +145,9 @@ export function createRelayHandler(options: RelayHandlerOptions): RelayHandler {
         const hasRecords = envelope.records !== undefined || !hasSpans;
         const deliveries: (() => void | Promise<void>)[] = [];
 
-        // The counts would otherwise be lost on the way to the collector: they travel as one record of the relay's own.
-        function forwardCounts(target: RelayForwardOptions, kind: string, dropped: number, rejected: number): void {
+        // The counts would otherwise be lost on the way: they travel as one record of the relay's own, to where the
+        // browser's records go.
+        function reportCounts(kind: string, dropped: number, rejected: number): void {
             if (dropped === 0 && rejected === 0) return;
             const notice: WireRecord = {
                 timestamp: Date.now(),
@@ -116,8 +159,13 @@ export function createRelayHandler(options: RelayHandlerOptions): RelayHandler {
             };
             // Set last, so an attribute of the same name from `identify` does not replace the relay's own.
             const counts = { ...attributes, dropped, rejected, kind };
-            const payload = toOtlpLogs([notice], target.resource, { attributes: counts });
-            deliveries.push(() => postOtlp(target, "v1/logs", payload));
+            if (logs !== undefined) {
+                const record = { ...notice, properties: { ...resource, ...counts } };
+                deliveries.push(() => write(logs, [record]));
+            } else if (forward !== undefined) {
+                const payload = toOtlpLogs([notice], forward.resource, { attributes: counts });
+                deliveries.push(() => postOtlp(forward, "v1/logs", payload));
+            }
         }
 
         if (hasRecords) {
@@ -127,12 +175,16 @@ export function createRelayHandler(options: RelayHandlerOptions): RelayHandler {
             const { onLogs } = options;
             if (onLogs !== undefined) {
                 deliveries.push(() => onLogs(batch, { attributes, rejected, request }));
+            } else if (logs !== undefined) {
+                const records = batch.records.map((record) => stamped(record, batch.context, attributes, resource));
+                if (records.length > 0) deliveries.push(() => write(logs, records));
+                reportCounts("logs", batch.dropped, rejected);
             } else if (forward === undefined) {
                 return fail("invalid_batch", "logs are not accepted here");
             } else {
                 const payload = batchToOtlpLogs(batch, { resource: forward.resource, attributes });
                 if (batch.records.length > 0) deliveries.push(() => postOtlp(forward, "v1/logs", payload));
-                forwardCounts(forward, "logs", batch.dropped, rejected);
+                reportCounts("logs", batch.dropped, rejected);
             }
         }
 
@@ -150,7 +202,7 @@ export function createRelayHandler(options: RelayHandlerOptions): RelayHandler {
             } else {
                 const payload = batchToOtlpTraces(batch, { resource: forward.resource, attributes });
                 if (batch.spans.length > 0) deliveries.push(() => postOtlp(forward, "v1/traces", payload));
-                forwardCounts(forward, "spans", batch.dropped, rejected);
+                reportCounts("spans", batch.dropped, rejected);
             }
         }
 
