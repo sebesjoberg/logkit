@@ -56,12 +56,14 @@ describe("console sink in a browser", () => {
         );
     });
 
-    it("writes what a custom format returns and nothing else", () => {
+    it("writes the formatter's line with console.log instead of the styled layout", () => {
+        const log = vi.spyOn(console, "log").mockReturnValue();
         const info = vi.spyOn(console, "info").mockReturnValue();
-        const sink = getConsoleSink({ format: (record) => [`${record.category.join("/")}: ${record.message}`] });
+        const sink = getConsoleSink({ formatter: (record) => `${record.category.join("/")}: ${record.message}` });
 
         sink(logRecord({ level: "info" }));
 
-        expect(info).toHaveBeenCalledWith("app/orders: Order 42 is late");
+        expect(log).toHaveBeenCalledWith("%s", "app/orders: Order 42 is late");
+        expect(info).not.toHaveBeenCalled();
     });
 });

@@ -12,6 +12,10 @@ compatible addition does the job.
 - The `Sink` and `LogRecord` types, and the built-in console, memory and HTTP sinks.
 - The wire format that the HTTP sink posts and `parseLogBatch` reads. A backend written for one `0.x` version keeps
   accepting batches from later ones: fields are only added.
+- The `TextFormatter` type, and the line `jsonLines()` writes: the names and meaning of its fixed fields
+  (`timestamp`, `severity_text`, `severity_number`, `body`, `log.record.template`, `scope.name`, `trace_id`,
+  `span_id`) and the properties at the top level. As with the wire format, fields are only added, so a query or a
+  scraper's pipeline written for one `0.x` version keeps working with later ones.
 
 ## May still change
 
@@ -28,7 +32,8 @@ compatible addition does the job.
   their options may be renamed or added to.
 - The lint rules: new reports can appear in a minor version, so pin the version if lint failures must not surprise
   you.
-- The default console layout. Use the `format` option if tools read it.
+- The default console layout and what `pretty()` writes, which are for people. If a tool reads the lines, use
+  `jsonLines()`.
 
 ## Before 1.0
 

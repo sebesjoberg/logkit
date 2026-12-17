@@ -1,15 +1,15 @@
 # Sinks
 
-| Sink                        | Import from                | What it does                                                      |
-| --------------------------- | -------------------------- | ----------------------------------------------------------------- |
-| `getConsoleSink()`          | `@sebesjoberg/logkit`      | Writes to `console.debug`, `info`, `warn` or `error`.             |
-| `getHttpSink(options)`      | `@sebesjoberg/logkit`      | Posts batches as JSON to your own backend.                        |
-| `getHttpSinks(options)`     | `@sebesjoberg/logkit`      | A log sink and a span sink that post one batch together.          |
-| `getOtlpHttpSink(options)`  | `@sebesjoberg/logkit/otlp` | Posts batches as OTLP/HTTP JSON to a collector.                   |
-| `getOtlpHttpSinks(options)` | `@sebesjoberg/logkit/otlp` | Posts records and spans as OTLP in one batch to your own backend. |
-| `getFaroSinks(options)`     | `@sebesjoberg/logkit/faro` | Posts records and spans in one Faro payload to a collector.       |
-| `getMemorySink(options?)`   | `@sebesjoberg/logkit`      | Keeps the latest records, for tests and for an in-page view.      |
-| `sampled(sink, options)`    | `@sebesjoberg/logkit`      | Wraps a sink and passes on a share of its records.                |
+| Sink                        | Import from                | What it does                                                                     |
+| --------------------------- | -------------------------- | -------------------------------------------------------------------------------- |
+| `getConsoleSink()`          | `@sebesjoberg/logkit`      | Writes to `console.debug`, `info`, `warn` or `error`, or lines with a formatter. |
+| `getHttpSink(options)`      | `@sebesjoberg/logkit`      | Posts batches as JSON to your own backend.                                       |
+| `getHttpSinks(options)`     | `@sebesjoberg/logkit`      | A log sink and a span sink that post one batch together.                         |
+| `getOtlpHttpSink(options)`  | `@sebesjoberg/logkit/otlp` | Posts batches as OTLP/HTTP JSON to a collector.                                  |
+| `getOtlpHttpSinks(options)` | `@sebesjoberg/logkit/otlp` | Posts records and spans as OTLP in one batch to your own backend.                |
+| `getFaroSinks(options)`     | `@sebesjoberg/logkit/faro` | Posts records and spans in one Faro payload to a collector.                      |
+| `getMemorySink(options?)`   | `@sebesjoberg/logkit`      | Keeps the latest records, for tests and for an in-page view.                     |
+| `sampled(sink, options)`    | `@sebesjoberg/logkit`      | Wraps a sink and passes on a share of its records.                               |
 
 To write your own, see [[Writing a Sink]].
 
@@ -48,7 +48,88 @@ caught error is passed on its own, so its stack is printed.
 | ------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `timestamps` | `true` outside a browser, `false` in one | `true`: local time as `HH:MM:SS.mmm`. `"utc"`: UTC as `HH:MM:SS.mmmZ`; the `Z` marks it as UTC, because a time without a date or an offset reads as local. `false`: no time.                       |
 | `colors`     | `"auto"`                                 | `true`, `false` or `"auto"`. Auto uses `%c` styles in a browser and ANSI colours when the stream is a terminal. `NO_COLOR` turns them off; `FORCE_COLOR` turns them on, or off with `0`, and wins. |
-| `format`     |                                          | `(record) => unknown[]`: the console arguments. Replaces the layout.                                                                                                                               |
+| `formatter`  |                                          | A [formatter](#formatters): one string of text per record, written with `console.log` at every level. `timestamps` and `colors` are then the formatter's.                                          |
+
+With a `formatter`, every level is written with `console.log`. In Node that keeps all lines in stdout, where
+`console.warn` and `console.error` would write to stderr, so a collector that reads stdout only loses none of
+them. Without one, the sink uses the method of the level.
+
+## Formatters
+
+A sink decides where a record goes, and a formatter decides what it looks like. A formatter is a function from a
+record to its text, the type `TextFormatter`, and any sink that writes text takes one as its `formatter`.
+Today that is the console sink. A sink that speaks a protocol, such as the HTTP, OTLP and Faro sinks, keeps its
+own format, because the receiver expects that one.
+
+```ts
+import { getConsoleSink, jsonLines, pretty } from "@sebesjoberg/logkit";
+
+getConsoleSink(); // the default layout, with expandable properties
+getConsoleSink({ formatter: jsonLines() }); // one JSON object per line, for a scraper
+getConsoleSink({ formatter: pretty({ timestamps: "utc" }) }); // the default layout as text, for a terminal
+getConsoleSink({ formatter: (record) => `${record.level} ${record.message}` }); // your own line
+```
+
+Without a formatter the console sink passes the properties and the error as arguments of their own, which
+developer tools keep expandable and Node inspects. A formatter returns a string, and a string cannot be expanded,
+so in a browser leave the formatter out. A formatter is for lines: a terminal, or a log scraper that reads
+stdout. Only `jsonLines()` promises one line per record; `pretty()` is for people and may span several. A browser's records reach a machine format on the server, through the HTTP sink and the relay; see
+[[Backend Endpoint]].
+
+| Formatter             | What a line looks like                                                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pretty(options?)`    | The console layout as one string: `12:30:01.123 WARN  [app.orders] Order 1042 is late { OrderId: 1042 }`. It takes `timestamps` and `colors` as the console sink does. |
+| `jsonLines(options?)` | One JSON object per line, with the field names of the OTLP mapping, for Alloy, Promtail or any scraper that reads JSON lines.                                          |
+
+### pretty
+
+In Node, the properties and a caught error read exactly as the console sink prints them without a formatter,
+because `pretty` formats them with the same function `console.log` uses. Where there is no Node, the properties
+are written as JSON and the error as its stack. `colors: "auto"` colours when stdout is a terminal, where the
+console sink writes a formatter's lines; `NO_COLOR` and `FORCE_COLOR` work as on the console sink. In a browser,
+`"auto"` does not colour, since the styles of developer tools cannot be put in a string.
+
+`pretty` is for a person reading a terminal, and a record is not always one line: Node breaks a large properties
+object over several, and an error's stack has a line per frame. A tool that reads one record per line should get
+`jsonLines()`.
+
+### jsonLines
+
+Each record is one line:
+
+```text
+{"timestamp":"2026-12-16T10:15:02.123Z","severity_text":"WARN","severity_number":13,"body":"Order 1042 is 17 minutes late","log.record.template":"Order {OrderId} is {MinutesLate} minutes late","scope.name":"app.orders","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","span_id":"00f067aa0ba902b7","OrderId":1042,"MinutesLate":17}
+```
+
+| Field                 | Value                                                              |
+| --------------------- | ------------------------------------------------------------------ |
+| `timestamp`           | The record's time, ISO 8601 in UTC with milliseconds.              |
+| `severity_text`       | `DEBUG`, `INFO`, `WARN` or `ERROR`, as in OTLP.                    |
+| `severity_number`     | 5, 9, 13 or 17, as in OTLP. Loki and Alloy can map levels from it. |
+| `body`                | The rendered message.                                              |
+| `log.record.template` | The template, with its placeholders.                               |
+| `scope.name`          | The category joined with dots.                                     |
+| `trace_id`, `span_id` | When the record has them.                                          |
+
+The names are those of the OTLP mapping, so a query in Grafana works whether the records were pushed with the
+OTLP sink or scraped from stdout. The properties follow at the top level, as in Serilog's CLEF, so
+`| json | OrderId = 1042` works in Loki.
+
+- A fixed field always wins: a property named `body`, `trace_id` or `severity_text` is left out, even when the
+  record has no trace. The `placeholder-casing` rule keeps properties in one casing and the fixed fields are
+  snake_case, so a clash is rare.
+- Values go through the same conversion as `toWireRecord`: an `Error` becomes `{ name, message, stack }`, a cycle
+  becomes `"[Circular]"`, a `BigInt` a string. Line breaks and control characters are escaped, so a record is
+  always one line that `JSON.parse` reads back, and the formatter never throws.
+
+| Option       | Default     | Meaning                                                                                                    |
+| ------------ | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `attributes` | none        | Fields on every line, such as `{ "service.name": "shop-api" }`. They win over a property of the same name. |
+| `limits`     | 8000, 6, 50 | `{ maxStringLength, maxDepth, maxEntries }`, applied to property values as on the HTTP sink.               |
+
+The line shape is stable: fields are only added. See [[Stability]].
+
+To write a formatter of your own, or a sink that takes one, see [[Writing a Sink]].
 
 ## HTTP
 

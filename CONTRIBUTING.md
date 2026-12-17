@@ -52,8 +52,9 @@ src/
   core/        logger, category, types, template, render, redact, serialize, version
   sinks/       console, memory, http (records, spans, both), sampled, otlp, faro
     batching/  the batching sink, the batcher behind it and the fetch transport
+  formatters/  layout (the console layout), pretty, json-lines
   tracing/     traceparent, span, traced-fetch, telemetry
-  otlp/        mapping: records and spans to the OTLP data model, shared by sinks/otlp and server/
+  otlp/        mapping: records and spans to the OTLP data model, shared by sinks/otlp, server/ and json-lines
   server/      parse-logs, parse-spans, parse-shared, to-otlp, relay, relay-handler
   node/        context (AsyncLocalStorage), trace-properties, handler (toNodeHandler)
   lint/        the plugin and its rules
@@ -62,8 +63,7 @@ src/
 1. **An entry point only re-exports.** Anything with logic lives in a folder. `src/index.ts` is the table of
    contents of the main entry.
 2. **Every built-in sink lives in `sinks/`**, one file per sink or family of sinks. A new one goes there too. A
-   formatter, which decides what a record looks like where a sink decides where it goes, will get a `formatters/`
-   folder next to it.
+   formatter, which decides what a record looks like where a sink decides where it goes, lives in `formatters/`.
 3. **No file over about 300 lines** without a reason. Split a file that grows past that by job, as `server/` is.
 4. **`server/`, `otlp/` and `lint/` stay free of the DOM.** `tsconfig.server.json` type-checks `server.ts` and
    `lint.ts`, and everything they import, without the DOM library. A module in those folders must be imported from

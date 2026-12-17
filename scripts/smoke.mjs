@@ -73,6 +73,26 @@ assert.equal(batch.batch.spans[0].attributes["url.full"], url, "the span has the
 assert.match(bodies[0], /Order \{OrderId\} is late/, "the request body carries the template");
 assert.match(bodies[0], /"OrderId":7/, "the request body carries the property");
 
+const { jsonLines, pretty } = entries["."];
+const cyclic = { OrderId: 7, total: 10n, error: new Error("disk full") };
+cyclic.self = cyclic;
+const record = {
+    timestamp: Date.UTC(2026, 0, 2, 3, 4, 5, 6),
+    level: "warn",
+    category: ["smoke"],
+    template: "Order {OrderId} is late",
+    message: "Order 7 is late",
+    properties: cyclic,
+};
+const line = JSON.parse(jsonLines()(record));
+assert.equal(line.timestamp, "2026-01-02T03:04:05.006Z", "jsonLines writes the time as ISO 8601 in UTC");
+assert.equal(line.self.self, "[Circular]", "jsonLines writes a cycle as a marker");
+assert.equal(line.total, "10", "jsonLines writes a BigInt as a string");
+assert.match(
+    pretty({ timestamps: "utc", colors: false })(record),
+    /^03:04:05\.006Z WARN {2}\[smoke\] Order 7 is late /,
+);
+
 clearTimeout(timeout);
 const runtime = globalThis.Deno
     ? `Deno ${globalThis.Deno.version.deno}`
