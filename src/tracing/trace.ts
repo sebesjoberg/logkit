@@ -1,7 +1,7 @@
-import { reportSpanSinkErrorToConsole } from "./console-sink.js";
-import type { Logger } from "./logger.js";
-import { containRejection, isSpanAttributeValue } from "./types.js";
-import type { SpanAttributeValue, SpanRecord, SpanSink } from "./types.js";
+import { reportSpanSinkErrorToConsole } from "../sinks/console.js";
+import type { Logger } from "../core/logger.js";
+import { containRejection, isSpanAttributeValue } from "../core/types.js";
+import type { SpanAttributeValue, SpanRecord, SpanSink } from "../core/types.js";
 
 export interface TraceContext {
     /** 32 lowercase hex characters. */

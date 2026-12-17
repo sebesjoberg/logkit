@@ -1,6 +1,6 @@
 import { createBatcher } from "./batcher.js";
 import type { BatchOptions, SendOutcome } from "./batcher.js";
-import type { LogRecord } from "./types.js";
+import type { LogRecord } from "../../core/types.js";
 
 export interface BatchingSinkConfig<T, R = LogRecord> extends BatchOptions {
     /** Converts a record to the item that is queued. A record it throws on is skipped. */

@@ -1,11 +1,11 @@
-import type { BatchOptions } from "./batcher.js";
-import type { HttpSinkOptions } from "./http-sink.js";
-import { resolveContext, toWireRecord, toWireSpan } from "./serialize.js";
-import { createBatchingSink } from "./sink.js";
-import type { BatchingSink } from "./sink.js";
-import { createFetchTransport, withFetchableUrl } from "./transport.js";
-import type { TransportOptions } from "./transport.js";
-import type { LogRecord, SpanRecord, WireRecord } from "./types.js";
+import type { BatchOptions } from "./batching/batcher.js";
+import type { HttpSinkOptions } from "../http-sink.js";
+import { resolveContext, toWireRecord, toWireSpan } from "../core/serialize.js";
+import { createBatchingSink } from "./batching/sink.js";
+import type { BatchingSink } from "./batching/sink.js";
+import { createFetchTransport, withFetchableUrl } from "./batching/transport.js";
+import type { TransportOptions } from "./batching/transport.js";
+import type { LogRecord, SpanRecord, WireRecord } from "../core/types.js";
 
 /** A log sink and a span sink that share one batch: one queue, one timer and one request for both kinds. */
 export interface CombinedSinks {

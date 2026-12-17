@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue, LogLevel, SpanKind, SpanRecord, SpanStatus, WireRecord } from "./types.js";
+import type { JsonObject, JsonValue, LogLevel, SpanKind, SpanRecord, SpanStatus, WireRecord } from "../core/types.js";
 
 export type OtlpAttributeValue = string | number | boolean;
 

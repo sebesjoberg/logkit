@@ -2,7 +2,7 @@ import { vi } from "vitest";
 import type { Mock } from "vitest";
 import { createLogger, getMemorySink } from "../src/index.js";
 import type { LogRecord, LoggerOptions, RootLogger, SpanRecord } from "../src/index.js";
-import { renderTemplate } from "../src/render.js";
+import { renderTemplate } from "../src/core/render.js";
 
 export function captureLogger(options: Partial<LoggerOptions> = {}): {
     logger: RootLogger;

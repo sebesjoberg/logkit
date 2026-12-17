@@ -1,6 +1,6 @@
 import type { Fix, Literal, Node, Rule, RuleFixer, TemplateLiteral } from "./types.js";
-import { parsePlaceholders } from "../template.js";
-import type { Placeholder } from "../template.js";
+import { parsePlaceholders } from "../core/template.js";
+import type { Placeholder } from "../core/template.js";
 import {
     findProperties,
     hasCasing,

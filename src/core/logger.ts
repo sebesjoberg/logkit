@@ -1,4 +1,4 @@
-import { reportSinkErrorToConsole } from "./console-sink.js";
+import { reportSinkErrorToConsole } from "../sinks/console.js";
 import { createRedactor } from "./redact.js";
 import type { Redact } from "./redact.js";
 import { renderTemplate } from "./render.js";

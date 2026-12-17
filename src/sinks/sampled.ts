@@ -1,4 +1,4 @@
-import type { FlushableSink, LogLevel, LogRecord } from "./types.js";
+import type { FlushableSink, LogLevel, LogRecord } from "../core/types.js";
 
 export interface SampledOptions {
     /**

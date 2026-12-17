@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBatchingSink, getHttpSpanSink, getMemorySpanSink, parseTraceparent } from "../src/index.js";
-import { createTracedFetch } from "../src/trace.js";
+import { createTracedFetch } from "../src/tracing/trace.js";
 import type { BatchingSink, SpanRecord } from "../src/index.js";
 import { fetchReturning, sentBodies, spanRecord } from "./helpers.js";
 

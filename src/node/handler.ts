@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { reportAdapterErrorToConsole } from "./console-sink.js";
-import { parseTraceparent } from "./trace.js";
+import { reportAdapterErrorToConsole } from "../sinks/console.js";
+import { parseTraceparent } from "../tracing/trace.js";
 
 export interface LogContext {
     /** Runs `fn` with these properties on every record logged inside it, on top of those of an outer `run`. */

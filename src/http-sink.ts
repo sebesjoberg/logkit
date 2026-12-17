@@ -1,11 +1,11 @@
-import type { BatchOptions } from "./batcher.js";
-import { resolveContext, toWireRecord } from "./serialize.js";
-import type { SerializeLimits } from "./serialize.js";
-import { createBatchingSink } from "./sink.js";
-import type { BatchingSink } from "./sink.js";
-import { createFetchTransport, withFetchableUrl } from "./transport.js";
-import type { TransportOptions } from "./transport.js";
-import type { WireBatch, WireRecord } from "./types.js";
+import type { BatchOptions } from "./sinks/batching/batcher.js";
+import { resolveContext, toWireRecord } from "./core/serialize.js";
+import type { SerializeLimits } from "./core/serialize.js";
+import { createBatchingSink } from "./sinks/batching/sink.js";
+import type { BatchingSink } from "./sinks/batching/sink.js";
+import { createFetchTransport, withFetchableUrl } from "./sinks/batching/transport.js";
+import type { TransportOptions } from "./sinks/batching/transport.js";
+import type { WireBatch, WireRecord } from "./core/types.js";
 
 export interface HttpSinkOptions extends BatchOptions, TransportOptions {
     /** Limits applied when record properties are converted to JSON. */

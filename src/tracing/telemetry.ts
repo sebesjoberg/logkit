@@ -1,8 +1,8 @@
-import { addAsyncDispose, createLogger } from "./logger.js";
-import type { AsyncDisposal, Logger, LoggerOptions } from "./logger.js";
+import { addAsyncDispose, createLogger } from "../core/logger.js";
+import type { AsyncDisposal, Logger, LoggerOptions } from "../core/logger.js";
 import { createTracedFetch, startSpan } from "./trace.js";
 import type { Span, SpanOptions, TracedRequest } from "./trace.js";
-import type { FlushableSpanSink, SpanRecord } from "./types.js";
+import type { FlushableSpanSink, SpanRecord } from "../core/types.js";
 
 export interface TelemetryOptions extends LoggerOptions {
     /**

@@ -1,4 +1,4 @@
-import type { LogRecord, Sink, SpanRecord, SpanSink } from "./types.js";
+import type { LogRecord, Sink, SpanRecord, SpanSink } from "../core/types.js";
 
 export interface MemorySinkOptions {
     /** Records kept; the oldest is discarded when one more arrives. Default 100. */

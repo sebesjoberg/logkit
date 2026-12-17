@@ -1,5 +1,5 @@
-import { withoutTrailingSlashes } from "./otlp-mapping.js";
-import type { OtlpAttributeValue } from "./otlp-mapping.js";
+import { withoutTrailingSlashes } from "../otlp/mapping.js";
+import type { OtlpAttributeValue } from "../otlp/mapping.js";
 
 /**
  * What `identify` answers: a plain object of the attributes the server stamps on everything in the batch, or a

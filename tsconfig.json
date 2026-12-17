@@ -17,5 +17,5 @@
         "types": []
     },
     "include": ["src", "tests", "vitest.config.ts"],
-    "exclude": ["tests/types", "src/async-hooks.build.d.ts"]
+    "exclude": ["tests/types", "src/node/async-hooks.build.d.ts"]
 }

@@ -1,12 +1,12 @@
-import type { BatchOptions } from "./batcher.js";
-import { createCombinedSinks } from "./http-sinks.js";
-import type { CombinedSinks } from "./http-sinks.js";
-import { toOtlpTraces } from "./otlp-mapping.js";
-import type { OtlpAttributeValue, OtlpTracesRequest } from "./otlp-mapping.js";
-import { contextAttributes, droppedNotice, toWireRecord, toWireSpan } from "./serialize.js";
-import type { SerializeLimits } from "./serialize.js";
-import type { TransportOptions } from "./transport.js";
-import type { JsonValue, LogLevel, SpanRecord, WireRecord } from "./types.js";
+import type { BatchOptions } from "./batching/batcher.js";
+import { createCombinedSinks } from "./http.js";
+import type { CombinedSinks } from "./http.js";
+import { toOtlpTraces } from "../otlp/mapping.js";
+import type { OtlpAttributeValue, OtlpTracesRequest } from "../otlp/mapping.js";
+import { contextAttributes, droppedNotice, toWireRecord, toWireSpan } from "../core/serialize.js";
+import type { SerializeLimits } from "../core/serialize.js";
+import type { TransportOptions } from "./batching/transport.js";
+import type { JsonValue, LogLevel, SpanRecord, WireRecord } from "../core/types.js";
 
 /** The application that sends, as Faro's `meta.app`. The receiver makes the resource of logs and spans from it. */
 export interface FaroApp {

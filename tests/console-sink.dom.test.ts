@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getConsoleSink } from "../src/console-sink.js";
+import { getConsoleSink } from "../src/sinks/console.js";
 import { logRecord } from "./helpers.js";
 
 describe("console sink in a browser", () => {

@@ -9,8 +9,8 @@ import type { SimpleCallExpression } from "estree";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { configs, meta, plugin, rules } from "../src/lint.js";
 import type { CallExpression, Scope as LocalScope } from "../src/lint/types.js";
-import { renderTemplate } from "../src/render.js";
-import { parsePlaceholders } from "../src/template.js";
+import { renderTemplate } from "../src/core/render.js";
+import { parsePlaceholders } from "../src/core/template.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;

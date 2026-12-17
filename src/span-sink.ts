@@ -1,10 +1,10 @@
-import type { BatchOptions } from "./batcher.js";
-import { resolveContext, toWireSpan } from "./serialize.js";
-import { createBatchingSink } from "./sink.js";
-import type { BatchingSink } from "./sink.js";
-import { createFetchTransport, withFetchableUrl } from "./transport.js";
-import type { TransportOptions } from "./transport.js";
-import type { SpanRecord, WireSpanBatch } from "./types.js";
+import type { BatchOptions } from "./sinks/batching/batcher.js";
+import { resolveContext, toWireSpan } from "./core/serialize.js";
+import { createBatchingSink } from "./sinks/batching/sink.js";
+import type { BatchingSink } from "./sinks/batching/sink.js";
+import { createFetchTransport, withFetchableUrl } from "./sinks/batching/transport.js";
+import type { TransportOptions } from "./sinks/batching/transport.js";
+import type { SpanRecord, WireSpanBatch } from "./core/types.js";
 
 export interface HttpSpanSinkOptions extends BatchOptions, TransportOptions {
     /** Page-level fields sent once per batch (release, page URL). Evaluated when the batch is built. */

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { BatchingSink, CombinedSinks } from "../src/index.js";
 import { getOtlpHttpSink, getOtlpHttpSinks, getOtlpHttpSpanSink, toOtlpLogs, toOtlpTraces } from "../src/otlp.js";
-import type { WireRecord } from "../src/types.js";
+import type { WireRecord } from "../src/core/types.js";
 import { fetchReturning, logRecord, sentBodies, spanRecord } from "./helpers.js";
 
 function wireRecord(overrides: Partial<WireRecord> = {}): WireRecord {

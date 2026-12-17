@@ -1,12 +1,9 @@
-import { constantTemplate } from "./lint/constant-template.js";
-import { noConsole } from "./lint/no-console.js";
-import { placeholderCasing } from "./lint/placeholder-casing.js";
-import { placeholdersHaveProperties } from "./lint/placeholders-have-properties.js";
-import type { LintConfig, LintPlugin, LintRule } from "./lint/types.js";
-import { version } from "./version.js";
-
-export type { PlaceholderCasing, SharedOptions } from "./lint/shared.js";
-export type { LintConfig, LintPlugin, LintRule } from "./lint/types.js";
+import { constantTemplate } from "./constant-template.js";
+import { noConsole } from "./no-console.js";
+import { placeholderCasing } from "./placeholder-casing.js";
+import { placeholdersHaveProperties } from "./placeholders-have-properties.js";
+import type { LintConfig, LintPlugin, LintRule } from "./types.js";
+import { version } from "../core/version.js";
 
 export const meta = { name: "logkit", version };
 
@@ -32,6 +29,3 @@ export const configs = { recommended };
 export const plugin: LintPlugin = { meta, rules, configs };
 
 recommended.plugins = { logkit: plugin };
-
-// ESLint and oxlint both load a plugin from the module's default export.
-export default plugin;

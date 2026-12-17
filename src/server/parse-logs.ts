@@ -1,8 +1,8 @@
-import { toOtlpLogs, toOtlpTraces } from "./otlp-mapping.js";
-import type { OtlpAttributeValue, OtlpLogsRequest, OtlpTracesRequest } from "./otlp-mapping.js";
+import { toOtlpLogs, toOtlpTraces } from "../otlp/mapping.js";
+import type { OtlpAttributeValue, OtlpLogsRequest, OtlpTracesRequest } from "../otlp/mapping.js";
 import { createRelay, postOtlp } from "./relay.js";
 import type { RelayIdentity, RelayHandler } from "./relay.js";
-import { isLogLevel, isSpanAttributeValue, isSpanId, isTraceId, logLevels } from "./types.js";
+import { isLogLevel, isSpanAttributeValue, isSpanId, isTraceId, logLevels } from "../core/types.js";
 import type {
     JsonObject,
     JsonValue,
@@ -12,34 +12,7 @@ import type {
     WireBatch,
     WireRecord,
     WireSpanBatch,
-} from "./types.js";
-
-export { toOtlpLogs, toOtlpTraces } from "./otlp-mapping.js";
-export type {
-    OtlpAnyValue,
-    OtlpAttributeValue,
-    OtlpKeyValue,
-    OtlpLogRecord,
-    OtlpLogsRequest,
-    OtlpMappingOptions,
-    OtlpScopeLogs,
-    OtlpScopeSpans,
-    OtlpSpan,
-    OtlpTraceMappingOptions,
-    OtlpTracesRequest,
-} from "./otlp-mapping.js";
-export type {
-    JsonObject,
-    JsonValue,
-    LogLevel,
-    SpanAttributeValue,
-    SpanKind,
-    SpanRecord,
-    SpanStatus,
-    WireBatch,
-    WireRecord,
-    WireSpanBatch,
-} from "./types.js";
+} from "../core/types.js";
 
 export interface ParseLimits {
     /** A batch with more records is rejected. Default 100. */
@@ -421,8 +394,6 @@ export function batchToOtlpTraces(batch: WireSpanBatch, options: RelayOtlpOption
     }));
     return toOtlpTraces(spans, options.resource, { attributes: options.attributes });
 }
-
-export type { RelayHandler, RelayIdentity } from "./relay.js";
 
 /** What `onLogs` and `onSpans` get besides the batch. */
 export interface RelayBatchInfo {

@@ -1,30 +1,15 @@
-import { toOtlpLogs, toOtlpTraces, withoutTrailingSlashes } from "./otlp-mapping.js";
-import type { OtlpAttributeValue, OtlpLogsRequest, OtlpTracesRequest } from "./otlp-mapping.js";
-import type { BatchOptions } from "./batcher.js";
-import { contextAttributes, droppedNotice, toWireRecord, toWireSpan } from "./serialize.js";
-import type { SerializeLimits } from "./serialize.js";
-import { createCombinedSinks, getHttpSinks } from "./http-sinks.js";
-import type { CombinedSinks } from "./http-sinks.js";
-import { createBatchingSink } from "./sink.js";
-import type { BatchingSink } from "./sink.js";
-import { createFetchTransport, withFetchableUrl } from "./transport.js";
-import type { TransportOptions } from "./transport.js";
-import type { SpanRecord, WireRecord } from "./types.js";
-
-export { toOtlpLogs, toOtlpTraces } from "./otlp-mapping.js";
-export type {
-    OtlpAnyValue,
-    OtlpAttributeValue,
-    OtlpKeyValue,
-    OtlpLogRecord,
-    OtlpLogsRequest,
-    OtlpMappingOptions,
-    OtlpScopeLogs,
-    OtlpScopeSpans,
-    OtlpSpan,
-    OtlpTraceMappingOptions,
-    OtlpTracesRequest,
-} from "./otlp-mapping.js";
+import { toOtlpLogs, toOtlpTraces, withoutTrailingSlashes } from "../otlp/mapping.js";
+import type { OtlpAttributeValue, OtlpLogsRequest, OtlpTracesRequest } from "../otlp/mapping.js";
+import type { BatchOptions } from "./batching/batcher.js";
+import { contextAttributes, droppedNotice, toWireRecord, toWireSpan } from "../core/serialize.js";
+import type { SerializeLimits } from "../core/serialize.js";
+import { createCombinedSinks, getHttpSinks } from "./http.js";
+import type { CombinedSinks } from "./http.js";
+import { createBatchingSink } from "./batching/sink.js";
+import type { BatchingSink } from "./batching/sink.js";
+import { createFetchTransport, withFetchableUrl } from "./batching/transport.js";
+import type { TransportOptions } from "./batching/transport.js";
+import type { SpanRecord, WireRecord } from "../core/types.js";
 
 export interface OtlpHttpSinkOptions extends BatchOptions, TransportOptions {
     /** Limits applied when record properties are converted to JSON. */

@@ -1,4 +1,4 @@
-export { createLogger } from "./logger.js";
+export { createLogger } from "./core/logger.js";
 export type {
     AsyncDisposal,
     AsyncDisposeKey,
@@ -8,9 +8,9 @@ export type {
     LoggerOptions,
     RootLogger,
     SinkConfig,
-} from "./logger.js";
-export type { Redact } from "./redact.js";
-export { isLogLevel, logLevels } from "./types.js";
+} from "./core/logger.js";
+export type { Redact } from "./core/redact.js";
+export { isLogLevel, logLevels } from "./core/types.js";
 export type {
     FlushableSink,
     FlushableSpanSink,
@@ -22,25 +22,25 @@ export type {
     SpanRecord,
     SpanSink,
     SpanStatus,
-} from "./types.js";
-export { getConsoleSink, type ConsoleSinkOptions } from "./console-sink.js";
-export { getMemorySink, getMemorySpanSink } from "./memory-sink.js";
-export type { MemorySink, MemorySinkOptions, MemorySpanSink, MemorySpanSinkOptions } from "./memory-sink.js";
-export { sampled, type SampledOptions } from "./sampled-sink.js";
+} from "./core/types.js";
+export { getConsoleSink, type ConsoleSinkOptions } from "./sinks/console.js";
+export { getMemorySink, getMemorySpanSink } from "./sinks/memory.js";
+export type { MemorySink, MemorySinkOptions, MemorySpanSink, MemorySpanSinkOptions } from "./sinks/memory.js";
+export { sampled, type SampledOptions } from "./sinks/sampled.js";
 export { getHttpSink } from "./http-sink.js";
 export type { HttpSinkOptions } from "./http-sink.js";
 export { getHttpSpanSink } from "./span-sink.js";
 export type { HttpSpanSinkOptions } from "./span-sink.js";
-export { getHttpSinks } from "./http-sinks.js";
-export type { CombinedSinks } from "./http-sinks.js";
-export { createBatchingSink } from "./sink.js";
-export type { BatchingSink, BatchingSinkConfig } from "./sink.js";
-export type { BatchOptions, SendOutcome } from "./batcher.js";
-export type { TransportOptions } from "./transport.js";
-export { toJsonSafe, toWireRecord } from "./serialize.js";
-export type { SerializeLimits } from "./serialize.js";
-export { createTelemetry } from "./telemetry.js";
-export type { Telemetry, TelemetryOptions } from "./telemetry.js";
-export { createTraceparent, parseTraceparent } from "./trace.js";
-export type { Disposal, DisposeKey, Span, SpanOptions, TraceContext, TracedRequest } from "./trace.js";
-export type { JsonObject, JsonValue, WireBatch, WireRecord, WireSpanBatch } from "./types.js";
+export { getHttpSinks } from "./sinks/http.js";
+export type { CombinedSinks } from "./sinks/http.js";
+export { createBatchingSink } from "./sinks/batching/sink.js";
+export type { BatchingSink, BatchingSinkConfig } from "./sinks/batching/sink.js";
+export type { BatchOptions, SendOutcome } from "./sinks/batching/batcher.js";
+export type { TransportOptions } from "./sinks/batching/transport.js";
+export { toJsonSafe, toWireRecord } from "./core/serialize.js";
+export type { SerializeLimits } from "./core/serialize.js";
+export { createTelemetry } from "./tracing/telemetry.js";
+export type { Telemetry, TelemetryOptions } from "./tracing/telemetry.js";
+export { createTraceparent, parseTraceparent } from "./tracing/trace.js";
+export type { Disposal, DisposeKey, Span, SpanOptions, TraceContext, TracedRequest } from "./tracing/trace.js";
+export type { JsonObject, JsonValue, WireBatch, WireRecord, WireSpanBatch } from "./core/types.js";

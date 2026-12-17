@@ -1,4 +1,4 @@
-import type { LogLevel, LogRecord, Sink } from "./types.js";
+import type { LogLevel, LogRecord, Sink } from "../core/types.js";
 
 export interface ConsoleSinkOptions {
     /**
