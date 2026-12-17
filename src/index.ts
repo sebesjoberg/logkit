@@ -17,6 +17,7 @@ export type {
     TextFormatter,
 } from "./core/types.js";
 export { getConsoleSink, type ConsoleSinkOptions } from "./sinks/console.js";
+export { pretty, type PrettyOptions } from "./formatters/pretty.js";
 export { getMemorySink, getMemorySpanSink } from "./sinks/memory.js";
 export type { MemorySink, MemorySinkOptions, MemorySpanSink, MemorySpanSinkOptions } from "./sinks/memory.js";
 export { sampled, type SampledOptions } from "./sinks/sampled.js";
