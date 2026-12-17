@@ -48,7 +48,7 @@ caught error is passed on its own, so its stack is printed.
 | ------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `timestamps` | `true` outside a browser, `false` in one | `true`: local time as `HH:MM:SS.mmm`. `"utc"`: UTC as `HH:MM:SS.mmmZ`; the `Z` marks it as UTC, because a time without a date or an offset reads as local. `false`: no time.                       |
 | `colors`     | `"auto"`                                 | `true`, `false` or `"auto"`. Auto uses `%c` styles in a browser and ANSI colours when the stream is a terminal. `NO_COLOR` turns them off; `FORCE_COLOR` turns them on, or off with `0`, and wins. |
-| `formatter`  |                                          | A [formatter](#formatters): one line of text per record, written with `console.log` at every level. `timestamps` and `colors` are then the formatter's.                                            |
+| `formatter`  |                                          | A [formatter](#formatters): one string of text per record, written with `console.log` at every level. `timestamps` and `colors` are then the formatter's.                                          |
 
 With a `formatter`, every level is written with `console.log`. In Node that keeps all lines in stdout, where
 `console.warn` and `console.error` would write to stderr, so a collector that reads stdout only loses none of
@@ -57,7 +57,7 @@ them. Without one, the sink uses the method of the level.
 ## Formatters
 
 A sink decides where a record goes, and a formatter decides what it looks like. A formatter is a function from a
-record to one line of text, the type `TextFormatter`, and any sink that writes text takes one as its `formatter`.
+record to its text, the type `TextFormatter`, and any sink that writes text takes one as its `formatter`.
 Today that is the console sink. A sink that speaks a protocol, such as the HTTP, OTLP and Faro sinks, keeps its
 own format, because the receiver expects that one.
 
@@ -66,14 +66,14 @@ import { getConsoleSink, jsonLines, pretty } from "@sebesjoberg/logkit";
 
 getConsoleSink(); // the default layout, with expandable properties
 getConsoleSink({ formatter: jsonLines() }); // one JSON object per line, for a scraper
-getConsoleSink({ formatter: pretty({ timestamps: "utc" }) }); // the default layout as one line of text
+getConsoleSink({ formatter: pretty({ timestamps: "utc" }) }); // the default layout as text, for a terminal
 getConsoleSink({ formatter: (record) => `${record.level} ${record.message}` }); // your own line
 ```
 
 Without a formatter the console sink passes the properties and the error as arguments of their own, which
 developer tools keep expandable and Node inspects. A formatter returns a string, and a string cannot be expanded,
 so in a browser leave the formatter out. A formatter is for lines: a terminal, or a log scraper that reads
-stdout. A browser's records reach a machine format on the server, through the HTTP sink and the relay; see
+stdout. Only `jsonLines()` promises one line per record; `pretty()` is for people and may span several. A browser's records reach a machine format on the server, through the HTTP sink and the relay; see
 [[Backend Endpoint]].
 
 | Formatter             | What a line looks like                                                                                                                                                 |
@@ -88,6 +88,10 @@ because `pretty` formats them with the same function `console.log` uses. Where t
 are written as JSON and the error as its stack. `colors: "auto"` colours when stdout is a terminal, where the
 console sink writes a formatter's lines; `NO_COLOR` and `FORCE_COLOR` work as on the console sink. In a browser,
 `"auto"` does not colour, since the styles of developer tools cannot be put in a string.
+
+`pretty` is for a person reading a terminal, and a record is not always one line: Node breaks a large properties
+object over several, and an error's stack has a line per frame. A tool that reads one record per line should get
+`jsonLines()`.
 
 ### jsonLines
 

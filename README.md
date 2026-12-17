@@ -93,7 +93,7 @@ OTLP: the properties, the template and the trace id of each record are fields to
   `error` always pass.
 - Console lines with the time, level and category, coloured by level in a terminal and in developer tools.
 - Formatters for sinks that write text: `jsonLines()` writes one JSON object per line with the field names of
-  the OTLP mapping, for a log scraper, and `pretty()` the console layout as one line.
+  the OTLP mapping, for a log scraper, and `pretty()` the console layout as text, for a terminal.
 - Your own sink is a function; `createBatchingSink` adds batching, a capped queue, retries and sending on page
   leave.
 - `createTelemetry`: the logger, a traced `fetch` and spans in one object, with one `flush()` and `dispose()`.

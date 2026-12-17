@@ -15,7 +15,7 @@ export interface ConsoleSinkOptions {
      */
     colors?: boolean | "auto";
     /**
-     * Replaces the layout with one line of text per record, such as `jsonLines()` for a log scraper or
+     * Replaces the layout with one string of text per record, such as `jsonLines()` for a log scraper or
      * `pretty()` for a terminal. Every level is then written with `console.log`, so in Node all lines go to
      * stdout. Without one, the properties and the error stay arguments of their own, which developer tools keep
      * expandable.

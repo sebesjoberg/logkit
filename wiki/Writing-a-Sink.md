@@ -30,8 +30,10 @@ export function getStderrSink(options: { formatter?: TextFormatter } = {}): Sink
 }
 ```
 
-The formatter returns one line without a line break at its end; the sink adds it. `pretty()` and `jsonLines()`
-are described in [[Sinks]]. A formatter of your own is a function from a record to a string:
+The formatter returns the text of one record without a line break at its end; the sink adds it. `jsonLines()`
+always returns one line; `pretty()` is for people and may return several, for a large properties object or an
+error's stack, so a sink whose reader splits on line breaks should default to `jsonLines()`. Both are described in
+[[Sinks]]. A formatter of your own is a function from a record to a string:
 
 ```ts
 import type { TextFormatter } from "@sebesjoberg/logkit";

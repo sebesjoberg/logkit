@@ -42,11 +42,13 @@ function plainText(value: unknown): string {
 }
 
 /**
- * The console sink's layout as one line of text, for a terminal or a file:
+ * The console sink's layout as text, for a person at a terminal:
  * `12:30:01.123 WARN  [app.orders] Order 1042 is late { OrderId: 1042 }`. In Node the properties and a caught
  * error read exactly as the console sink without a formatter prints them; elsewhere the properties are written as
- * JSON and the error as its stack. In a browser, `getConsoleSink()` without a formatter is the better choice,
- * because it keeps the properties expandable in developer tools.
+ * JSON and the error as its stack. The text is not always one line: Node breaks a large properties object over
+ * several, and an error's stack has a line per frame. For a tool that reads one record per line, use
+ * `jsonLines()`. In a browser, `getConsoleSink()` without a formatter is the better choice, because it keeps the
+ * properties expandable in developer tools.
  */
 export function pretty(options: PrettyOptions = {}): TextFormatter {
     return (record) => {
