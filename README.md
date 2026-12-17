@@ -103,7 +103,9 @@ OTLP: the properties, the template and the trace id of each record are fields to
   [Tracing](https://github.com/sebesjoberg/logkit/wiki/Tracing).
 - A ready-made backend endpoint, `createRelayHandler`, that validates the batches, stamps who the user is and
   forwards them as OTLP, and the functions it is made of.
-- One `log.ts` for server and client code in Next.js and TanStack Start, with `getAppSinks`.
+- One `log.ts` for server and client code in Next.js and TanStack Start, with `getAppSinks`: logs pushed as
+  OTLP, or written to stdout as JSON lines for Alloy or Promtail, the browser's included, with spans pushed
+  either way.
 - Lint rules for message templates, for ESLint and oxlint.
 - A `no-console` lint rule that moves `console` calls to the logger, with a fix where that is safe.
 
@@ -115,6 +117,7 @@ OTLP: the properties, the template and the trace id of each record are fields to
 - [Context and redaction](https://github.com/sebesjoberg/logkit/wiki/Context-and-Redaction)
 - [Tracing](https://github.com/sebesjoberg/logkit/wiki/Tracing)
 - [Server and client apps](https://github.com/sebesjoberg/logkit/wiki/Server-and-Client-Apps)
+- [Push or scrape](https://github.com/sebesjoberg/logkit/wiki/Push-or-Scrape)
 - [Backend endpoint](https://github.com/sebesjoberg/logkit/wiki/Backend-Endpoint)
 - [Browser and server](https://github.com/sebesjoberg/logkit/wiki/Browser-and-Server)
 - [Lint rules](https://github.com/sebesjoberg/logkit/wiki/Lint-Rules)
