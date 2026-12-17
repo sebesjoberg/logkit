@@ -1,14 +1,6 @@
 export { createLogger } from "./core/logger.js";
-export type {
-    AsyncDisposal,
-    AsyncDisposeKey,
-    Category,
-    CategorySource,
-    Logger,
-    LoggerOptions,
-    RootLogger,
-    SinkConfig,
-} from "./core/logger.js";
+export type { AsyncDisposal, AsyncDisposeKey, Logger, LoggerOptions, RootLogger, SinkConfig } from "./core/logger.js";
+export type { Category, CategorySource } from "./core/category.js";
 export type { Redact } from "./core/redact.js";
 export { isLogLevel, logLevels } from "./core/types.js";
 export type {

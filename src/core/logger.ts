@@ -1,15 +1,11 @@
 import { reportSinkErrorToConsole } from "../sinks/console.js";
+import { levelFor, startsWith, toSegments } from "./category.js";
+import type { Category, CategorySource } from "./category.js";
 import { createRedactor } from "./redact.js";
 import type { Redact } from "./redact.js";
 import { renderTemplate } from "./render.js";
 import { containRejection, logLevels } from "./types.js";
 import type { FlushableSink, LogLevel, LogRecord } from "./types.js";
-
-/** A category as one segment or a list of segments. */
-export type Category = string | readonly string[];
-
-/** A class or function whose `name` is used as a category segment. */
-export type CategorySource = (abstract new (...args: never[]) => unknown) | ((...args: never[]) => unknown);
 
 export interface SinkConfig {
     sink: FlushableSink;
@@ -105,27 +101,6 @@ interface Scope {
     bound: Record<string, unknown> | undefined;
 }
 
-const anonymousCategory = "anonymous";
-
-function nameOf(source: CategorySource): string {
-    try {
-        const name: unknown = source.name;
-        return typeof name === "string" && name !== "" ? name : anonymousCategory;
-    } catch {
-        return anonymousCategory;
-    }
-}
-
-function toSegments(category: Category | CategorySource | undefined): readonly string[] {
-    if (category === undefined) return [];
-    if (typeof category === "function") return [nameOf(category)];
-    return typeof category === "string" ? [category] : category;
-}
-
-function startsWith(category: readonly string[], prefix: readonly string[]): boolean {
-    return prefix.length <= category.length && prefix.every((segment, index) => segment === category[index]);
-}
-
 function isProperties(value: unknown): value is Record<string, unknown> {
     if (typeof value !== "object" || value === null) return false;
     const prototype: unknown = Object.getPrototypeOf(value);
@@ -152,17 +127,6 @@ function entriesOf(layer: Record<string, unknown> | undefined): [string, unknown
 // Later layers win. A layer that cannot be read is left out.
 function merge(...layers: (Record<string, unknown> | undefined)[]): Record<string, unknown> {
     return Object.fromEntries(layers.flatMap(entriesOf));
-}
-
-function levelFor(category: readonly string[], levels: Record<string, LogLevel> | undefined): LogLevel | undefined {
-    if (levels === undefined) return undefined;
-    const name = category.join(".");
-    let best: string | undefined;
-    for (const prefix of Object.keys(levels)) {
-        const matches = name === prefix || name.startsWith(`${prefix}.`);
-        if (matches && (best === undefined || prefix.length > best.length)) best = prefix;
-    }
-    return best === undefined ? undefined : levels[best];
 }
 
 // Older browsers have no Symbol.asyncDispose, so it is looked up instead of assumed.

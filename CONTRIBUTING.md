@@ -49,7 +49,7 @@ pull request.
 ```text
 src/
   index.ts  otlp.ts  faro.ts  server.ts  node.ts  lint.ts   entry points: re-exports only, one per package subpath
-  core/        logger, types, template, render, redact, serialize, version
+  core/        logger, category, types, template, render, redact, serialize, version
   sinks/       console, memory, http (records, spans, both), sampled, otlp, faro
     batching/  the batching sink, the batcher behind it and the fetch transport
   tracing/     traceparent, span, traced-fetch, telemetry
