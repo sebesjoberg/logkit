@@ -17,6 +17,13 @@ export interface LogRecord {
 /** A sink is a function that writes a record somewhere. It may throw; the logger contains and reports it. */
 export type Sink = (record: LogRecord) => void;
 
+/**
+ * Decides what a record looks like as text, where a sink decides where it goes. A sink that writes text, such as
+ * the console sink, takes one as its `formatter`, so one formatter works in every text sink. It returns one line
+ * without a line break at its end; the sink adds that. The built-in ones are `pretty()` and `jsonLines()`.
+ */
+export type TextFormatter = (record: LogRecord) => string;
+
 /** A sink with an optional lifecycle: the root logger's `flush()` and `dispose()` call these when present. */
 export type FlushableSink = Sink & {
     /** Delivers what the sink still holds. */

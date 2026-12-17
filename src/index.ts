@@ -14,6 +14,7 @@ export type {
     SpanRecord,
     SpanSink,
     SpanStatus,
+    TextFormatter,
 } from "./core/types.js";
 export { getConsoleSink, type ConsoleSinkOptions } from "./sinks/console.js";
 export { getMemorySink, getMemorySpanSink } from "./sinks/memory.js";

@@ -1,4 +1,6 @@
+import { format } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { logLevels } from "../../src/core/types.js";
 import { getConsoleSink } from "../../src/sinks/console.js";
 import { logRecord } from "../helpers.js";
 
@@ -110,12 +112,33 @@ describe("console sink in a terminal", () => {
         expect(error).toHaveBeenNthCalledWith(2, "%s", "ERROR [app.orders] Could not save", caught);
     });
 
-    it("writes what a custom format returns and nothing else", () => {
-        const warn = vi.spyOn(console, "warn").mockReturnValue();
-        const sink = getConsoleSink({ format: (record) => [record.level, record.template, record.properties] });
+    it("writes the formatter's line with console.log at every level, so that every line goes to stdout", () => {
+        const log = vi.spyOn(console, "log").mockReturnValue();
+        const methods = logLevels.map((level) => vi.spyOn(console, level).mockReturnValue());
+        const sink = getConsoleSink({ formatter: (record) => `${record.level} ${record.message}` });
 
-        sink(logRecord());
+        for (const level of logLevels) sink(logRecord({ level }));
 
-        expect(warn).toHaveBeenCalledWith("warn", "Order {orderId} is late", { orderId: 42 });
+        expect(log.mock.calls).toEqual(logLevels.map((level) => ["%s", `${level} Order 42 is late`]));
+        for (const method of methods) expect(method).not.toHaveBeenCalled();
+    });
+
+    it("leaves timestamps and colors to the formatter", () => {
+        const log = vi.spyOn(console, "log").mockReturnValue();
+        setTerminal("stdout", true);
+
+        getConsoleSink({ timestamps: "utc", colors: true, formatter: (record) => record.message })(logRecord());
+
+        expect(log).toHaveBeenCalledWith("%s", "Order 42 is late");
+    });
+
+    it("writes a % in the formatter's line as it is", () => {
+        const log = vi.spyOn(console, "log").mockReturnValue();
+        const lines: string[] = [];
+        log.mockImplementation((...args: unknown[]) => void lines.push(format(...args)));
+
+        getConsoleSink({ formatter: () => "100%s done %c %d%%" })(logRecord());
+
+        expect(lines).toEqual(["100%s done %c %d%%"]);
     });
 });
