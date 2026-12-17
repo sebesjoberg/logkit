@@ -65,15 +65,15 @@
         "access": "public"
     },
     "scripts": {
-        "build": "node scripts/clean.mjs dist && tsc -p tsconfig.build.json",
+        "build": "node scripts/clean.mts dist && tsc -p tsconfig.build.json",
         "test": "vitest run",
         "lint": "oxlint && oxfmt --check",
         "lint:fix": "oxlint --fix && oxfmt",
         "format": "oxfmt",
-        "typecheck": "npm run build && tsc -p tsconfig.json && tsc -p tsconfig.server.json && tsc -p tests/types/node-consumer && tsc -p tests/types/dom-consumer && tsc -p tests/types/lint-consumer",
+        "typecheck": "npm run build && tsc -p tsconfig.json && tsc -p tsconfig.server.json && tsc -p tsconfig.scripts.json && tsc -p tests/types/node-consumer && tsc -p tests/types/dom-consumer && tsc -p tests/types/lint-consumer",
         "check:package": "publint --strict && attw --pack . --profile esm-only",
-        "size": "node scripts/size.mjs",
-        "smoke": "node scripts/smoke.mjs",
+        "size": "node scripts/size.mts",
+        "smoke": "node scripts/smoke.mts",
         "docs:api": "npm ci --prefix scripts/docs-api --no-audit --no-fund && npm run docs --prefix scripts/docs-api",
         "docs:site": "npm ci --prefix scripts/docs-api --no-audit --no-fund && npm run docs:site --prefix scripts/docs-api",
         "check": "npm run lint && npm run typecheck && npm test && npm run check:package && npm run size && npm run smoke && npm run docs:api",
@@ -83,7 +83,7 @@
         "prelint:fix": "npm run build",
         "presize": "npm run build",
         "presmoke": "npm run build",
-        "version": "node scripts/sync-version.mjs"
+        "version": "node scripts/sync-version.mts"
     },
     "devDependencies": {
         "@arethetypeswrong/cli": "^0.18.6",
@@ -100,6 +100,6 @@
         "vitest": "^5.1.2"
     },
     "engines": {
-        "node": ">=20"
+        "node": ">=22"
     }
 }

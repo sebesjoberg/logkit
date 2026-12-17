@@ -137,7 +137,7 @@ tests.
 
 ## Development
 
-Working on the package requires Node 24 or later; the published package runs on Node 20 or later. Setup, commands
+Working on the package requires Node 24 or later; the published package runs on Node 22 or later. Setup, commands
 and conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Releasing

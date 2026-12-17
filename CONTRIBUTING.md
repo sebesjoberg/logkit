@@ -39,7 +39,7 @@ oxlint loads the package's own lint rules from `dist/lint.js`, which is why `lin
 apply to `src`. `src/sinks/console.ts` is the one file that writes to the console; the rule is off for it in
 `.oxlintrc.json`.
 
-The size budgets are in `scripts/size.mjs`. Raise one only together with the change that needs it, and say why in the
+The size budgets are in `scripts/size.mts`. Raise one only together with the change that needs it, and say why in the
 pull request.
 
 ## Where things live
@@ -82,11 +82,12 @@ The required check is `build`. It passes when all of these pass:
 | ---------------------------- | -------------------------------------------------------------------------------- |
 | verify (Node 24)             | `lint`, `typecheck`, `test`, `check:package`, `size`, `docs:api` and `npm pack`. |
 | test (Node 22)               | `npm test`.                                                                      |
-| smoke (Node 20, 22, 24)      | `scripts/smoke.mjs` against the packed tarball.                                  |
+| smoke (Node 22, 24)          | `scripts/smoke.mts` against the packed tarball.                                  |
 | smoke (Deno) and smoke (Bun) | The same smoke test in Deno and in Bun.                                          |
 
-The package supports Node 20, but the test runner needs Node 22, so Node 20 is covered by the smoke test only. Keep
-`scripts/smoke.mjs` free of dependencies so that it runs everywhere.
+The package supports Node 22 and later. Keep `scripts/smoke.mts` free of dependencies so that it runs everywhere: Node,
+Deno and Bun run it as TypeScript without a build step. The scripts are TypeScript with erasable syntax only, so that
+Node can strip the types, and `npm run typecheck` checks them with `tsconfig.scripts.json`.
 
 Two more workflows run on a pull request and are not required:
 
