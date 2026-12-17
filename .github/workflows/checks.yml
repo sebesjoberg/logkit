@@ -36,7 +36,7 @@ jobs:
           retention-days: 7
 
   test:
-    # Vitest 5 does not run on Node 20, so the unit tests run on 22 and 24 and Node 20 gets the smoke test.
+    # The unit tests run on Node 24 in verify and on Node 22 here, the oldest supported version.
     name: test (Node 22)
     runs-on: ubuntu-latest
     steps:
@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22, 24]
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -65,7 +65,7 @@ jobs:
         with:
           name: package
       - run: tar -xzf ./*.tgz
-      - run: node scripts/smoke.mjs package
+      - run: node scripts/smoke.mts package
 
   smoke-deno:
     name: smoke (Deno)
@@ -80,7 +80,7 @@ jobs:
         with:
           name: package
       - run: tar -xzf ./*.tgz
-      - run: deno run --allow-read --allow-net --allow-env scripts/smoke.mjs package
+      - run: deno run --allow-read --allow-net --allow-env scripts/smoke.mts package
 
   smoke-bun:
     name: smoke (Bun)
@@ -95,4 +95,4 @@ jobs:
         with:
           name: package
       - run: tar -xzf ./*.tgz
-      - run: bun scripts/smoke.mjs package
+      - run: bun scripts/smoke.mts package

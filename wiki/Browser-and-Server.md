@@ -1,6 +1,6 @@
 # Browser and server
 
-The same entry point runs in a browser and on a server runtime: Node 20 or later, Deno, Bun and workers. Nothing
+The same entry point runs in a browser and on a server runtime: Node 22 or later, Deno, Bun and workers. Nothing
 browser-specific is touched unless it exists, and no polyfill is needed.
 
 | Behaviour                       | Browser                                  | Server                                                  |
