@@ -56,6 +56,11 @@ function relayTo(
     return { relay, fetch, deliveries, errors };
 }
 
+// Fifty entries, as many as the relay keeps in a record's context or properties.
+function padding(prefix: string): Record<string, number> {
+    return Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`${prefix}${index}`, index]));
+}
+
 // What a process writes to stdout through console.log, split into lines as a log scraper splits it.
 function captureStdout(): { lines: () => string[] } {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -125,6 +130,26 @@ describe("relay handler with a logs sink", () => {
 
         const lines = stdout.lines().map((line) => JSON.parse(line));
         expect(lines).toEqual([expect.objectContaining({ "service.name": "shop-browser", tenant: "acme" })]);
+    });
+
+    it("keeps the identity and service.name in the JSON line when the browser pads its record past the entry limit", async () => {
+        const stdout = captureStdout();
+        const { relay, deliveries, errors } = relayTo(getConsoleSink({ formatter: jsonLines() }));
+        await relay(
+            post({
+                context: padding("context"),
+                dropped: 0,
+                records: [{ ...record, properties: { ...padding("property"), "service.name": "shop-web" } }],
+            }),
+        );
+        await Promise.all(deliveries);
+
+        const lines = stdout.lines().map((line) => JSON.parse(line));
+        expect(lines).toEqual([
+            expect.objectContaining({ "service.name": "shop-browser", tenant: "acme", "user.id": "u-42" }),
+        ]);
+        expect(lines[0]).toHaveProperty(["..."], "[Truncated]");
+        expect(errors).toEqual([]);
     });
 
     it("keeps a browser record that tries to forge a line inside its own line of JSON", async () => {

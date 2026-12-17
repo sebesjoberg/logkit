@@ -72,12 +72,12 @@ export const POST = createRelayHandler({
 On the server, `sinks.logs` writes every record as one JSON line with `console.log`, with `service.name` on it,
 and `sinks.console` writes nothing, so a record is in stdout once and every line logkit writes is JSON. In the
 browser, `sinks.console` is the console with its expandable properties, and `sinks.logs` posts to the relay,
-which writes the records to the same stdout with `user.id`, `tenant` and `service.name: "shop-browser"` set last:
-a browser cannot claim to be `shop-web`. A line looks like this, the fields are described under
+which writes the records to the same stdout with `user.id`, `tenant` and `service.name: "shop-browser"` first:
+a browser cannot claim to be `shop-web`, nor push them out of the line with more properties than it keeps. A line looks like this, the fields are described under
 [[Sinks#jsonlines|Sinks]]:
 
 ```text
-{"timestamp":"2026-12-17T08:17:03.306Z","severity_text":"WARN","severity_number":13,"body":"Order 1042 is late","log.record.template":"Order {OrderId} is late","scope.name":"app.orders","OrderId":1042,"service.name":"shop-browser","tenant":"acme","user.id":"u-42"}
+{"timestamp":"2026-12-17T08:17:03.306Z","severity_text":"WARN","severity_number":13,"body":"Order 1042 is late","log.record.template":"Order {OrderId} is late","scope.name":"app.orders","user.id":"u-42","tenant":"acme","service.name":"shop-browser","OrderId":1042}
 ```
 
 The server writes JSON lines on a developer's machine too, as pino does. What you see locally is what the

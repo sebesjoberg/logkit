@@ -158,8 +158,8 @@ The rest stays as it is, `sinks: [sinks.console, sinks.logs]` included.
 | A server, `logs: "stdout"` | JSON lines to stdout   | nothing: `logs` writes there |
 
 On the server every record is then one JSON line, on a developer's machine as in production, and the relay sets
-`user.id`, `tenant` and `service.name` on the browser's records after their own properties, so the browser
-cannot replace them. [[Push or Scrape]] has the Alloy config, the duplicate to avoid and how to read the lines
+`user.id`, `tenant` and `service.name` on the browser's records ahead of their own properties, with the relay's
+values winning, so the browser can neither replace them nor push them out of the line. [[Push or Scrape]] has the Alloy config, the duplicate to avoid and how to read the lines
 during development.
 
 ### One trace from the browser to the server

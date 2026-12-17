@@ -172,10 +172,10 @@ export const relay = createRelayHandler({
 });
 ```
 
-Each record is written with the batch context and its own properties, and then the attributes from `identify`
-and the `resource`, set last. A browser that sends `service.name: "shop-web"` or `tenant: "other"` as a property
-gets the relay's values in the line; its own are not kept, under `client.` or otherwise, because a line is
-flat. The counts of dropped and rejected records and spans go to the sink as the same `logkit.relay` record. A
+Each record is written with the attributes from `identify` and the `resource` first, and then the batch context
+and its own properties. Coming first, the server's attributes are never what `jsonLines()` cuts when a record has
+more than 50 entries. A browser that sends `service.name: "shop-web"` or `tenant: "other"` as a property gets the
+relay's values in the line; its own are not kept, under `client.` or otherwise, because a line is flat. The counts of dropped and rejected records and spans go to the sink as the same `logkit.relay` record. A
 body with only spans writes nothing, and one with only records posts nothing.
 
 Use `jsonLines()` here. The relay has already removed the control characters from the browser's text, but it

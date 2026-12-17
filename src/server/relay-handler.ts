@@ -57,8 +57,9 @@ export interface RelayCommonOptions {
     /**
      * Writes the browser's records to this sink instead of forwarding them, for an application whose logs are
      * collected from stdout: `getConsoleSink({ formatter: jsonLines() })`. Spans are still forwarded. Each record
-     * carries the batch context and its own properties, and then the attributes `identify` returned and the
-     * `resource`, set last, so that nothing the browser sent can replace them. The counts of what the browser
+     * carries the attributes `identify` returned and the `resource`, then the batch context and its own
+     * properties. The server's attributes come first, so that a formatter's limit on entries cuts the browser's
+     * properties and not them, and they win over a browser field of the same name. The counts of what the browser
      * dropped and the relay rejected are written to it as a `warn` record in the category `logkit.relay`.
      * `onLogs` takes precedence when both are given. The browser's text reaches the sink as it was sent: use a
      * formatter that keeps a record to one line, as `jsonLines()` does, and not the default layout or `pretty()`.
@@ -93,8 +94,10 @@ export interface RelayCallbackOptions extends RelayCommonOptions {
 export type RelayHandlerOptions = RelayForwardOptions | RelayCallbackOptions;
 
 /**
- * A browser record as the `logs` sink gets it. What the server vouches for is set last, so that a property or a
- * context field of the same name from the browser does not replace it.
+ * A browser record as the `logs` sink gets it. What the server vouches for comes first, so that a formatter that
+ * keeps only the first entries, as `jsonLines()` keeps 50, cuts the browser's properties and never these. It is
+ * set again last, so that a property or a context field of the same name from the browser does not replace it:
+ * such a key keeps its early place and gets the server's value.
  */
 function stamped(
     record: WireRecord,
@@ -104,7 +107,8 @@ function stamped(
 ): LogRecord {
     const { traceId, spanId, ...rest } = record;
     const trace = { ...(traceId === undefined ? {} : { traceId }), ...(spanId === undefined ? {} : { spanId }) };
-    return { ...rest, properties: { ...context, ...record.properties, ...trace, ...attributes, ...resource } };
+    const vouched = { ...trace, ...attributes, ...resource };
+    return { ...rest, properties: { ...vouched, ...context, ...record.properties, ...vouched } };
 }
 
 /** Writes every record, so that one the sink throws on does not take the rest with it, and then throws the first failure. */
