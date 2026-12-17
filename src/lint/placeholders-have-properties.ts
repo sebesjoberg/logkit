@@ -1,5 +1,5 @@
 import type { Rule } from "./types.js";
-import { parsePlaceholders } from "../template.js";
+import { parsePlaceholders } from "../core/template.js";
 import {
     findProperties,
     readOptions,

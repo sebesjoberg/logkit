@@ -32,7 +32,7 @@
             }
         },
         {
-            "files": ["src/console-sink.ts", "scripts/**"],
+            "files": ["src/sinks/console.ts", "scripts/**"],
             "rules": {
                 "no-console": "off"
             }
@@ -47,7 +47,7 @@
             }
         },
         {
-            "files": ["src/console-sink.ts"],
+            "files": ["src/sinks/console.ts"],
             "rules": {
                 "logkit/no-console": "off"
             }

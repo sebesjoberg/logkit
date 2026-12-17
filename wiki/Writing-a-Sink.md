@@ -85,3 +85,11 @@ page listeners. Records written afterwards are discarded.
 
 `Sink`, `FlushableSink`, `LogRecord`, `BatchingSink`, `BatchingSinkConfig`, `BatchOptions`, `SendOutcome`,
 `SerializeLimits`, `WireRecord`, `JsonValue` and `JsonObject` are exported from `@sebesjoberg/logkit`.
+
+## A sink for logkit itself
+
+The built-in sinks are in [`src/sinks/`](https://github.com/sebesjoberg/logkit/tree/main/src/sinks) in the
+repository, one file per sink or family of sinks, and they are a good place to start reading. A new built-in sink
+goes there too, with its tests in `tests/sinks/`, and is exported from the entry point it belongs to. See _Where
+things live_ in [CONTRIBUTING.md](https://github.com/sebesjoberg/logkit/blob/main/CONTRIBUTING.md#where-things-live)
+for the rules, and open an issue before you write one.

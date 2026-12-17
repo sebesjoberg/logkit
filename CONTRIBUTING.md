@@ -36,11 +36,43 @@ the TypeScript 6 compiler API; both scripts install it. The **Docs** workflow bu
 `main` and deploys it to <https://sebesjoberg.github.io/logkit/>.
 
 oxlint loads the package's own lint rules from `dist/lint.js`, which is why `lint` builds first. All four rules
-apply to `src`. `src/console-sink.ts` is the one file that writes to the console; the rule is off for it in
+apply to `src`. `src/sinks/console.ts` is the one file that writes to the console; the rule is off for it in
 `.oxlintrc.json`.
 
 The size budgets are in `scripts/size.mjs`. Raise one only together with the change that needs it, and say why in the
 pull request.
+
+## Where things live
+
+`src/` is in folders by what a thing is, and the files at its top are the entry points:
+
+```text
+src/
+  index.ts  otlp.ts  faro.ts  server.ts  node.ts  lint.ts   entry points: re-exports only, one per package subpath
+  core/        logger, category, types, template, render, redact, serialize, version
+  sinks/       console, memory, http (records, spans, both), sampled, otlp, faro
+    batching/  the batching sink, the batcher behind it and the fetch transport
+  tracing/     traceparent, span, traced-fetch, telemetry
+  otlp/        mapping: records and spans to the OTLP data model, shared by sinks/otlp and server/
+  server/      parse-logs, parse-spans, parse-shared, to-otlp, relay, relay-handler
+  node/        context (AsyncLocalStorage), trace-properties, handler (toNodeHandler)
+  lint/        the plugin and its rules
+```
+
+1. **An entry point only re-exports.** Anything with logic lives in a folder. `src/index.ts` is the table of
+   contents of the main entry.
+2. **Every built-in sink lives in `sinks/`**, one file per sink or family of sinks. A new one goes there too. A
+   formatter, which decides what a record looks like where a sink decides where it goes, will get a `formatters/`
+   folder next to it.
+3. **No file over about 300 lines** without a reason. Split a file that grows past that by job, as `server/` is.
+4. **`server/`, `otlp/` and `lint/` stay free of the DOM.** `tsconfig.server.json` type-checks `server.ts` and
+   `lint.ts`, and everything they import, without the DOM library. A module in those folders must be imported from
+   one of the two, and must not import a module that needs the DOM.
+5. **The tests mirror the folders:** `tests/sinks/console.dom.test.ts` tests `src/sinks/console.ts`. A test that
+   needs a browser-like environment ends in `.dom.test.ts`, one that needs Node in `.node.test.ts`.
+
+The package's `exports` map lets users import the entry points only, so a module in a folder can move without a
+breaking change. Moving or renaming what an entry point exports is one.
 
 ## What CI runs
 
