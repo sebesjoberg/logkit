@@ -15,6 +15,34 @@ export const logger = createLogger({
 A sink may throw: the logger contains it and the other sinks still get the record. A record a sink logs while
 it handles one is not handed back to that sink.
 
+## A sink that writes text
+
+A sink that writes lines of text, to a stream, a file or a socket, decides where they go and leaves what they look
+like to a formatter. Take a `TextFormatter` as an option and default to one of the built-in ones, so the same
+formatter works in your sink and in the console sink:
+
+```ts
+import { jsonLines, type Sink, type TextFormatter } from "@sebesjoberg/logkit";
+
+export function getStderrSink(options: { formatter?: TextFormatter } = {}): Sink {
+  const formatter = options.formatter ?? jsonLines();
+  return (record) => process.stderr.write(`${formatter(record)}\n`);
+}
+```
+
+The formatter returns one line without a line break at its end; the sink adds it. `pretty()` and `jsonLines()`
+are described in [[Sinks]]. A formatter of your own is a function from a record to a string:
+
+```ts
+import type { TextFormatter } from "@sebesjoberg/logkit";
+
+export const logfmtLike: TextFormatter = (record) =>
+  `level=${record.level} category=${record.category.join(".")} msg=${JSON.stringify(record.message)}`;
+```
+
+A sink that speaks a protocol, such as OTLP or the HTTP sink's wire format, does not take a formatter: its format
+is a contract with the receiver. Use `createBatchingSink` below for one.
+
 ## Lifecycle
 
 If the sink holds records or resources, give the function a `flush` and a `dispose`. The root logger's `flush()`
@@ -83,8 +111,9 @@ page listeners. Records written afterwards are discarded.
 
 ## Types
 
-`Sink`, `FlushableSink`, `LogRecord`, `BatchingSink`, `BatchingSinkConfig`, `BatchOptions`, `SendOutcome`,
-`SerializeLimits`, `WireRecord`, `JsonValue` and `JsonObject` are exported from `@sebesjoberg/logkit`.
+`Sink`, `FlushableSink`, `LogRecord`, `TextFormatter`, `BatchingSink`, `BatchingSinkConfig`, `BatchOptions`,
+`SendOutcome`, `SerializeLimits`, `WireRecord`, `JsonValue` and `JsonObject` are exported from
+`@sebesjoberg/logkit`.
 
 ## A sink for logkit itself
 
@@ -92,4 +121,6 @@ The built-in sinks are in [`src/sinks/`](https://github.com/sebesjoberg/logkit/t
 repository, one file per sink or family of sinks, and they are a good place to start reading. A new built-in sink
 goes there too, with its tests in `tests/sinks/`, and is exported from the entry point it belongs to. See _Where
 things live_ in [CONTRIBUTING.md](https://github.com/sebesjoberg/logkit/blob/main/CONTRIBUTING.md#where-things-live)
-for the rules, and open an issue before you write one.
+for the rules, and open an issue before you write one. The built-in formatters are in
+[`src/formatters/`](https://github.com/sebesjoberg/logkit/tree/main/src/formatters), with their tests in
+`tests/formatters/`.
