@@ -94,9 +94,9 @@
         "happy-dom": "^21.0.4",
         "oxfmt": "^0.83.0",
         "oxlint": "^1.98.0",
-        "pkg-pr-new": "^0.0.95",
+        "pkg-pr-new": "^0.0.96",
         "publint": "^0.3.25",
-        "typescript": "^7.0.2",
+        "typescript": "^7.1.2",
         "vitest": "^5.1.2"
     },
     "engines": {
